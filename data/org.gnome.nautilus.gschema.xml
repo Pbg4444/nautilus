@@ -188,6 +188,11 @@
       <summary>Whether files can be starred</summary>
       <description>If set to false, Files will hide the Starred location and everything related to starring files. Files that are already starred are remembered in case this is enabled again.</description>
     </key>
+    <key type="s" name="terminal">
+      <default>'org.gnome.Console.desktop'</default>
+      <summary>Terminal to open folders in</summary>
+      <description>The desktop file ID of the terminal app used by the context menu item to open a folder in a terminal. Console is used if the app is not installed.</description>
+    </key>
     <key type="b" name="external-locations-in-new-window">
       <default>false</default>
       <summary>Whether to open locations from other apps in new windows</summary>

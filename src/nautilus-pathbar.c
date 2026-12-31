@@ -20,8 +20,10 @@
 #include "nautilus-file.h"
 #include "nautilus-files-view.h"
 #include "nautilus-file-utilities.h"
+#include "nautilus-global-preferences.h"
 #include "nautilus-icon-names.h"
 #include "nautilus-scheme.h"
+#include "nautilus-terminal.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
@@ -265,6 +267,15 @@ on_scroll (GtkEventControllerScroll *scroll,
 
 
 static void
+update_terminal_menu_item (NautilusPathBar *self)
+{
+    g_autofree char *label = nautilus_terminal_get_menu_label ();
+
+    nautilus_menu_item_change_attribute (G_MENU_MODEL (self->current_view_menu),
+                                         "console", "label", label);
+}
+
+static void
 nautilus_path_bar_init (NautilusPathBar *self)
 {
     GtkAdjustment *adjustment;
@@ -327,6 +338,12 @@ nautilus_path_bar_init (NautilusPathBar *self)
     gtk_menu_button_set_popover (GTK_MENU_BUTTON (self->current_view_menu_button),
                                  GTK_WIDGET (self->current_view_menu_popover));
     bind_current_view_menu_model_to_popover (self);
+
+    update_terminal_menu_item (self);
+    g_signal_connect_object (nautilus_preferences,
+                             "changed::" NAUTILUS_PREFERENCES_TERMINAL,
+                             G_CALLBACK (update_terminal_menu_item), self,
+                             G_CONNECT_SWAPPED);
 
     gtk_widget_add_css_class (GTK_WIDGET (self), "linked");
     gtk_widget_add_css_class (GTK_WIDGET (self), "nautilus-pathbar");

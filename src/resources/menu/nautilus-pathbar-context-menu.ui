@@ -33,6 +33,7 @@
     <item>
       <attribute name="label" translatable="yes">Open in Consol_e</attribute>
       <attribute name="action">view.current-directory-console</attribute>
+      <attribute name="nautilus-menu-item">console</attribute>
       <attribute name="hidden-when">action-disabled</attribute>
     </item>
     <section>

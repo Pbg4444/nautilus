@@ -20,6 +20,7 @@
     <item>
       <attribute name="label" translatable="yes">Open in Consol_e</attribute>
       <attribute name="action">view.current-directory-console</attribute>
+      <attribute name="nautilus-menu-item">console</attribute>
       <attribute name="hidden-when">action-disabled</attribute>
     </item>
     <section>
@@ -100,7 +101,7 @@
               <attribute name="hidden-when">action-disabled</attribute>
             </item>
           </section>
-          <section>
+          <section id="open-with-section">
             <item>
               <attribute name="label" translatable="yes">Open _With…</attribute>
               <attribute name="action">view.open-with-other-application</attribute>
@@ -109,6 +110,7 @@
             <item>
               <attribute name="label" translatable="yes">Open in Consol_e</attribute>
               <attribute name="action">view.console</attribute>
+              <attribute name="nautilus-menu-item">console</attribute>
               <attribute name="hidden-when">action-disabled</attribute>
             </item>
           </section>

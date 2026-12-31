@@ -29,7 +29,6 @@
 #include "nautilus-batch-rename-dialog.h"
 #include "nautilus-clipboard.h"
 #include "nautilus-compress-dialog.h"
-#include "nautilus-dbus-launcher.h"
 #include "nautilus-directory.h"
 #include "nautilus-directory-private.h"
 #include "nautilus-dnd.h"
@@ -61,6 +60,7 @@
 #include "nautilus-search-directory.h"
 #include "nautilus-signaller.h"
 #include "nautilus-tag-manager.h"
+#include "nautilus-terminal.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-view-info.h"
@@ -2376,20 +2376,22 @@ action_new_folder_with_selection (GSimpleAction *action,
     nautilus_files_view_new_folder (NAUTILUS_FILES_VIEW (user_data), TRUE);
 }
 
+static gboolean
+can_open_in_terminal (NautilusFile *directory)
+{
+    g_autoptr (GFile) location = nautilus_file_get_location (directory);
+
+    return nautilus_terminal_can_open (location);
+}
+
 static void
 real_open_console (NautilusFile      *file,
                    NautilusFilesView *view)
 {
     GtkRoot *window = gtk_widget_get_root (GTK_WIDGET (view));
-    GVariant *parameters;
-    g_autofree gchar *uri = NULL;
+    g_autoptr (GFile) location = nautilus_file_get_location (file);
 
-    uri = nautilus_file_get_uri (file);
-    parameters = g_variant_new_parsed ("([%s], @a{sv} {})", uri);
-    nautilus_dbus_launcher_call (nautilus_dbus_launcher_get (),
-                                 NAUTILUS_DBUS_LAUNCHER_CONSOLE,
-                                 "Open",
-                                 parameters, GTK_WINDOW (window));
+    nautilus_terminal_open (location, GTK_WINDOW (window));
 }
 
 static void
@@ -7197,12 +7199,10 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     files_action_set_enabled (self, "console",
                               mode == NAUTILUS_MODE_BROWSE &&
                               list_len_is_one (selection) && nautilus_file_is_directory (selection->data) &&
-                              nautilus_dbus_launcher_is_available (nautilus_dbus_launcher_get (),
-                                                                   NAUTILUS_DBUS_LAUNCHER_CONSOLE));
+                              can_open_in_terminal (selection->data));
     files_action_set_enabled (self, "current-directory-console",
                               mode == NAUTILUS_MODE_BROWSE &&
-                              nautilus_dbus_launcher_is_available (nautilus_dbus_launcher_get (),
-                                                                   NAUTILUS_DBUS_LAUNCHER_CONSOLE));
+                              can_open_in_terminal (self->directory_as_file));
     files_action_set_enabled (self, "properties",
                               mode == NAUTILUS_MODE_BROWSE &&
                               (is_network_view ?
@@ -7534,6 +7534,13 @@ nautilus_files_view_update_context_menus (NautilusFilesView *self)
 
     object = gtk_builder_get_object (builder, "selection-menu");
     self->selection_menu_model = g_object_ref (G_MENU (object));
+
+    g_autofree char *terminal_label = nautilus_terminal_get_menu_label ();
+    nautilus_menu_item_change_attribute (G_MENU_MODEL (self->background_menu_model),
+                                         "console", "label", terminal_label);
+    object = gtk_builder_get_object (builder, "open-with-section");
+    nautilus_menu_item_change_attribute (G_MENU_MODEL (object),
+                                         "console", "label", terminal_label);
 
     update_selection_menu (self, builder);
     update_background_menu (self, builder);
@@ -8909,6 +8916,9 @@ nautilus_files_view_init (NautilusFilesView *self)
                              G_CONNECT_SWAPPED);
     g_signal_connect_object (nautilus_preferences,
                              "changed::" NAUTILUS_PREFERENCES_SHOW_EMAIL,
+                             G_CALLBACK (schedule_update_context_menus), self, G_CONNECT_SWAPPED);
+    g_signal_connect_object (nautilus_preferences,
+                             "changed::" NAUTILUS_PREFERENCES_TERMINAL,
                              G_CALLBACK (schedule_update_context_menus), self, G_CONNECT_SWAPPED);
     g_signal_connect_swapped (gtk_filechooser_preferences,
                               "changed::" NAUTILUS_PREFERENCES_SHOW_HIDDEN_FILES,

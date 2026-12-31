@@ -265,6 +265,8 @@ libnautilus_sources = [
   'nautilus-starred-directory.h',
   'nautilus-tag-manager.c',
   'nautilus-tag-manager.h',
+  'nautilus-terminal.c',
+  'nautilus-terminal.h',
   'nautilus-thumbnails.c',
   'nautilus-thumbnails.h',
   'nautilus-toolbar.c',

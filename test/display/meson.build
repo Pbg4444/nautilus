@@ -16,6 +16,7 @@ tests = {
     'is_parallel': false,
   },
   'test-properties': {},
+  'test-terminal': {},
   'test-thumbnails': {},
   'test-window-slot': {
     'is_parallel': false,

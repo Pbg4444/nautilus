@@ -16,6 +16,7 @@
 
 #include "nautilus-date-utilities.h"
 #include "nautilus-global-preferences.h"
+#include "nautilus-terminal.h"
 
 /* bool preferences */
 #define NAUTILUS_PREFERENCES_DIALOG_FOLDERS_FIRST_WIDGET                       \
@@ -44,6 +45,8 @@
         "thumbnails_row"
 #define NAUTILUS_PREFERENCES_DIALOG_COUNT_ROW                       \
         "count_row"
+#define NAUTILUS_PREFERENCES_DIALOG_TERMINAL_ROW                       \
+        "terminal_row"
 
 static const char * const speed_tradeoff_values[] =
 {
@@ -163,6 +166,22 @@ bind_builder_toggle_group (GtkBuilder *builder,
 }
 
 static void
+setup_terminal (GtkBuilder *builder)
+{
+    g_auto (GStrv) ids = NULL;
+    g_auto (GStrv) names = NULL;
+
+    nautilus_terminal_get_installed (&ids, &names);
+    setup_combo (builder, NAUTILUS_PREFERENCES_DIALOG_TERMINAL_ROW, (const char **) names);
+
+    g_settings_bind_with_mapping (nautilus_preferences, NAUTILUS_PREFERENCES_TERMINAL,
+                                  gtk_builder_get_object (builder, NAUTILUS_PREFERENCES_DIALOG_TERMINAL_ROW),
+                                  "selected", G_SETTINGS_BIND_DEFAULT,
+                                  combo_row_mapping_get, combo_row_mapping_set,
+                                  g_steal_pointer (&ids), (GDestroyNotify) g_strfreev);
+}
+
+static void
 nautilus_preferences_dialog_setup (GtkBuilder *builder)
 {
     setup_combo (builder, NAUTILUS_PREFERENCES_DIALOG_SEARCH_RECURSIVE_ROW,
@@ -196,6 +215,7 @@ nautilus_preferences_dialog_setup (GtkBuilder *builder)
                        NAUTILUS_PREFERENCES_SHOW_EMAIL);
 
     setup_detailed_date (builder);
+    setup_terminal (builder);
 
     bind_builder_toggle_group (builder, nautilus_preferences,
                                NAUTILUS_PREFERENCES_CLICK_POLICY,

@@ -112,6 +112,9 @@ typedef enum
 /* Starred files */
 #define NAUTILUS_PREFERENCES_STARRED_ENABLED "starred-enabled"
 
+/* Terminal to open folders in */
+#define NAUTILUS_PREFERENCES_TERMINAL "terminal"
+
 /* Locations opened from other apps */
 #define NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW "external-locations-in-new-window"
 
