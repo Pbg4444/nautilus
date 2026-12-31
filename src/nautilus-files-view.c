@@ -6225,96 +6225,6 @@ action_run_in_terminal (GSimpleAction *action,
     g_chdir (old_working_dir);
 }
 
-static gboolean
-can_set_wallpaper (NautilusFileList *selection)
-{
-    NautilusFile *file;
-
-    if (!list_len_is_one (selection))
-    {
-        return FALSE;
-    }
-
-    file = NAUTILUS_FILE (selection->data);
-    if (!nautilus_file_is_mime_type (file, "image/*"))
-    {
-        return FALSE;
-    }
-
-    /* FIXME: check file size? */
-
-    return TRUE;
-}
-
-static void
-set_wallpaper_with_portal_cb (GObject      *source,
-                              GAsyncResult *result,
-                              gpointer      user_data)
-{
-    XdpPortal *portal = XDP_PORTAL (source);
-    g_autoptr (NautilusFilesView) self = NAUTILUS_FILES_VIEW (user_data);
-    g_autoptr (GError) error = NULL;
-
-    if (!xdp_portal_set_wallpaper_finish (portal, result, &error)
-        && !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-    {
-        nautilus_show_ok_dialog (_("Could Not Set Background"),
-                                 error->message, GTK_WIDGET (self));
-    }
-}
-
-static void
-set_wallpaper_with_portal (NautilusFile *file,
-                           gpointer      user_data)
-{
-    g_autoptr (XdpPortal) portal = NULL;
-    g_autoptr (GError) error = NULL;
-    g_autofree gchar *uri = NULL;
-    XdpParent *parent = NULL;
-    GtkWidget *toplevel;
-
-    portal = xdp_portal_initable_new (&error);
-
-    if (error != NULL)
-    {
-        g_critical ("Failed to create XdpPortal instance: %s", error->message);
-        return;
-    }
-
-    toplevel = gtk_widget_get_ancestor (GTK_WIDGET (user_data), GTK_TYPE_WINDOW);
-    parent = xdp_parent_new_gtk (GTK_WINDOW (toplevel));
-    uri = nautilus_file_get_activation_uri (file);
-
-    xdp_portal_set_wallpaper (portal,
-                              parent,
-                              uri,
-                              XDP_WALLPAPER_FLAG_BACKGROUND | XDP_WALLPAPER_FLAG_PREVIEW,
-                              NULL,
-                              set_wallpaper_with_portal_cb,
-                              g_object_ref (user_data));
-    xdp_parent_free (parent);
-}
-
-static void
-action_set_as_wallpaper (GSimpleAction *action,
-                         GVariant      *state,
-                         gpointer       user_data)
-{
-    g_autolist (NautilusFile) selection = NULL;
-
-    g_assert (NAUTILUS_IS_FILES_VIEW (user_data));
-
-    selection = nautilus_files_view_get_selection (user_data);
-    if (can_set_wallpaper (selection))
-    {
-        NautilusFile *file;
-
-        file = NAUTILUS_FILE (selection->data);
-
-        set_wallpaper_with_portal (file, user_data);
-    }
-}
-
 static void
 file_mount_callback (NautilusFile *file,
                      GFile        *result_location,
@@ -6705,7 +6615,6 @@ static const GActionEntry view_entries[] =
     { .name = "properties", .activate = action_properties},
     { .name = "current-directory-properties", .activate = action_current_dir_properties},
     { .name = "run-in-terminal", .activate = action_run_in_terminal },
-    { .name = "set-as-wallpaper", .activate = action_set_as_wallpaper },
     { .name = "mount-volume", .activate = action_mount_volume },
     { .name = "unmount-volume", .activate = action_unmount_volume },
     { .name = "eject-volume", .activate = action_eject_volume },
@@ -7170,9 +7079,6 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     files_action_set_enabled (self, "run-in-terminal",
                               mode == NAUTILUS_MODE_BROWSE &&
                               can_run_in_terminal (selection));
-    files_action_set_enabled (self, "set-as-wallpaper",
-                              mode == NAUTILUS_MODE_BROWSE &&
-                              can_set_wallpaper (selection));
     files_action_set_enabled (self, "restore-from-trash",
                               mode == NAUTILUS_MODE_BROWSE &&
                               can_restore_from_trash (selection));

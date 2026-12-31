@@ -208,11 +208,6 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Set as Background…</attribute>
-        <attribute name="action">view.set-as-wallpaper</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-      <item>
         <attribute name="label" translatable="yes" comments="Translators: This is the transitive verb meaning 'to send via email' (e.g. 'email this document to Angela).">Email…</attribute>
         <attribute name="action">view.send-email</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
