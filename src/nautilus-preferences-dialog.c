@@ -31,6 +31,8 @@
         "use_tree_view_row"
 #define NAUTILUS_PREFERENCES_DIALOG_STARRED_ENABLED_WIDGET                     \
         "starred_enabled_row"
+#define NAUTILUS_PREFERENCES_DIALOG_SEARCH_EVERYWHERE_WIDGET                   \
+        "show_search_everywhere_button_row"
 #define NAUTILUS_PREFERENCES_DIALOG_EXTERNAL_LOCATIONS_WIDGET                  \
         "external_locations_in_new_window_row"
 
@@ -201,6 +203,9 @@ nautilus_preferences_dialog_setup (GtkBuilder *builder)
     bind_builder_bool (builder, nautilus_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_STARRED_ENABLED_WIDGET,
                        NAUTILUS_PREFERENCES_STARRED_ENABLED);
+    bind_builder_bool (builder, nautilus_preferences,
+                       NAUTILUS_PREFERENCES_DIALOG_SEARCH_EVERYWHERE_WIDGET,
+                       NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON);
     bind_builder_bool (builder, nautilus_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_EXTERNAL_LOCATIONS_WIDGET,
                        NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW);

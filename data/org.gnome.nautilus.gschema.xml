@@ -193,6 +193,11 @@
       <summary>Terminal to open folders in</summary>
       <description>The desktop file ID of the terminal app used by the context menu item to open a folder in a terminal. Console is used if the app is not installed.</description>
     </key>
+    <key type="b" name="show-search-everywhere-button">
+      <default>false</default>
+      <summary>Whether to show the Search Everywhere button</summary>
+      <description>If set to true, Files will show a button above the sidebar to search all locations. The keyboard shortcut can be used even if the button is not shown.</description>
+    </key>
     <key type="b" name="external-locations-in-new-window">
       <default>false</default>
       <summary>Whether to open locations from other apps in new windows</summary>

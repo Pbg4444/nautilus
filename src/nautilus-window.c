@@ -77,6 +77,7 @@ struct _NautilusWindow
     GtkWidget *split_view;
 
     /* Side Pane */
+    GtkWidget *search_everywhere_button;
     NautilusSidebar *places_sidebar;
 
     /* Notifications */
@@ -1521,6 +1522,10 @@ nautilus_window_init (NautilusWindow *window)
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (window));
 
+    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
+                     window->search_everywhere_button, "visible",
+                     G_SETTINGS_BIND_GET);
+
     g_signal_connect (window, "notify::maximized",
                       G_CALLBACK (on_is_maximized_changed), NULL);
 
@@ -1639,6 +1644,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, search_everywhere_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);

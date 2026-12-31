@@ -99,6 +99,7 @@ typedef enum
 #define NAUTILUS_PREFERENCES_RECENT_FILES_ENABLED          "remember-recent-files"
 
 /* Search behaviour */
+#define NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON "show-search-everywhere-button"
 #define NAUTILUS_PREFERENCES_RECURSIVE_SEARCH "recursive-search"
 
 /* Context menu options */

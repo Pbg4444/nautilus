@@ -7,6 +7,7 @@
 
 #include <nautilus-application.h>
 #include <nautilus-enums.h>
+#include <nautilus-file-chooser.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
 #include <nautilus-tag-manager.h>
@@ -78,6 +79,60 @@ test_external_locations (void)
                       NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW);
 }
 
+static GtkWidget *
+find_widget_for_action (GtkWidget  *widget,
+                        const char *action_name)
+{
+    if (GTK_IS_ACTIONABLE (widget) &&
+        g_strcmp0 (gtk_actionable_get_action_name (GTK_ACTIONABLE (widget)), action_name) == 0)
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *result = find_widget_for_action (child, action_name);
+
+        if (result != NULL)
+        {
+            return result;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+test_search_everywhere_button (void)
+{
+    NautilusApplication *app = NAUTILUS_APPLICATION (g_application_get_default ());
+    GtkWindow *windows[] =
+    {
+        GTK_WINDOW (g_object_new (NAUTILUS_TYPE_WINDOW, "application", app, NULL)),
+        GTK_WINDOW (nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FILE)),
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (windows); i++)
+    {
+        GtkWidget *button = find_widget_for_action (GTK_WIDGET (windows[i]), "slot.search-global");
+
+        g_assert_nonnull (button);
+        g_assert_false (gtk_widget_get_visible (button));
+
+        g_settings_set_boolean (nautilus_preferences,
+                                NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON, TRUE);
+        g_assert_true (gtk_widget_get_visible (button));
+
+        g_settings_reset (nautilus_preferences,
+                          NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON);
+        g_assert_false (gtk_widget_get_visible (button));
+
+        gtk_window_destroy (windows[i]);
+    }
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -103,6 +158,8 @@ main (int   argc,
 
     g_test_add_func ("/application/external-locations",
                      test_external_locations);
+    g_test_add_func ("/application/search-everywhere-button",
+                     test_search_everywhere_button);
 
     int result = g_test_run ();
 

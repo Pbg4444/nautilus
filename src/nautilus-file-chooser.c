@@ -43,6 +43,7 @@ struct _NautilusFileChooser
     gboolean flag_initial_focus_done;
 
     GtkWidget *split_view;
+    GtkWidget *search_everywhere_button;
     GtkWidget *places_sidebar;
     NautilusToolbar *toolbar;
     AdwBin *slot_container;
@@ -866,6 +867,10 @@ nautilus_file_chooser_init (NautilusFileChooser *self)
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (self));
 
+    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
+                     self->search_everywhere_button, "visible",
+                     G_SETTINGS_BIND_GET);
+
     /* Give the dialog its own window group. Otherwise all such dialogs would
      * belong to the same default window group, acting like a stack of modals.
      */
@@ -949,6 +954,7 @@ nautilus_file_chooser_class_init (NautilusFileChooserClass *klass)
     gtk_widget_class_set_template_from_resource (widget_class,
                                                  "/org/gnome/nautilus/ui/nautilus-file-chooser.ui");
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, split_view);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, search_everywhere_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, places_sidebar);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, toolbar);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, slot_container);
