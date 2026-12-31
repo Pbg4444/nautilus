@@ -111,6 +111,9 @@ typedef enum
 /* Starred files */
 #define NAUTILUS_PREFERENCES_STARRED_ENABLED "starred-enabled"
 
+/* Locations opened from other apps */
+#define NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW "external-locations-in-new-window"
+
 /* Date and time format in the view */
 #define NAUTILUS_PREFERENCES_DATE_TIME_FORMAT "date-time-format"
 

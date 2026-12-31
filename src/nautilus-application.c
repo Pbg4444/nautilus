@@ -356,7 +356,15 @@ nautilus_application_open_location_full (NautilusApplication *self,
         target_window = get_window_with_location (self, location);
     }
 
-    if (target_window == NULL && (flags & NAUTILUS_OPEN_FLAG_NEW_WINDOW) == 0)
+    /* The reuse flag is only used for locations requested from outside of our
+     * windows, e.g. by other apps. */
+    gboolean needs_new_window =
+        (flags & NAUTILUS_OPEN_FLAG_NEW_WINDOW) != 0 ||
+        ((flags & NAUTILUS_OPEN_FLAG_REUSE_EXISTING) != 0 &&
+         g_settings_get_boolean (nautilus_preferences,
+                                 NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW));
+
+    if (target_window == NULL && !needs_new_window)
     {
         /* Reuse active window */
         target_window = active_window;
