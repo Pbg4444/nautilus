@@ -26,6 +26,7 @@
 #include "nautilus-shortcut-manager.h"
 #include "nautilus-sidebar.h"
 #include "nautilus-toolbar.h"
+#include "nautilus-ui-utilities.h"
 #include "nautilus-view-item-filter.h"
 #include "nautilus-window-slot.h"
 
@@ -867,9 +868,7 @@ nautilus_file_chooser_init (NautilusFileChooser *self)
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (self));
 
-    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
-                     self->search_everywhere_button, "visible",
-                     G_SETTINGS_BIND_GET);
+    nautilus_ui_bind_search_everywhere_button (self->search_everywhere_button, self->split_view);
 
     /* Give the dialog its own window group. Otherwise all such dialogs would
      * belong to the same default window group, acting like a stack of modals.

@@ -58,6 +58,9 @@ gboolean    nautilus_date_time_is_between_dates     (GDateTime         *date,
                                                      GDateTime         *initial_date,
                                                      GDateTime         *end_date);
 
+void        nautilus_ui_bind_search_everywhere_button (GtkWidget *button,
+                                                       GtkWidget *split_view);
+
 void
 nautilus_show_ok_dialog (const char *heading,
                          const char *body,

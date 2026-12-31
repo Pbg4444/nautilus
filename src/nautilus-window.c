@@ -1522,9 +1522,7 @@ nautilus_window_init (NautilusWindow *window)
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (window));
 
-    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
-                     window->search_everywhere_button, "visible",
-                     G_SETTINGS_BIND_GET);
+    nautilus_ui_bind_search_everywhere_button (window->search_everywhere_button, window->split_view);
 
     g_signal_connect (window, "notify::maximized",
                       G_CALLBACK (on_is_maximized_changed), NULL);

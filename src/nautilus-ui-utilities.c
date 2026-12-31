@@ -10,6 +10,7 @@
 
 #include "nautilus-ui-utilities.h"
 #include "nautilus-application.h"
+#include "nautilus-global-preferences.h"
 
 #include <gio/gio.h>
 #include <gtk/gtk.h>
@@ -1104,4 +1105,29 @@ nautilus_ui_draw_stacked_icons (GQueue    *icons,
     gtk_snapshot_pop (snapshot); /* End of stack shadow */
 
     return draw_drag_count_badge (gtk_snapshot_to_paintable (snapshot, NULL), widget, n_items);
+}
+
+static gboolean
+get_max_sidebar_width (GValue   *value,
+                       GVariant *variant,
+                       gpointer  user_data)
+{
+    /* Without the button, the sidebar's header bar needs less space. */
+    g_value_set_double (value, g_variant_get_boolean (variant) ? 280 : 220);
+
+    return TRUE;
+}
+
+/** Show @button according to the preferences and make the sidebar narrower without it. */
+void
+nautilus_ui_bind_search_everywhere_button (GtkWidget *button,
+                                           GtkWidget *split_view)
+{
+    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
+                     button, "visible",
+                     G_SETTINGS_BIND_GET);
+    g_settings_bind_with_mapping (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON,
+                                  split_view, "max-sidebar-width",
+                                  G_SETTINGS_BIND_GET,
+                                  get_max_sidebar_width, NULL, NULL, NULL);
 }

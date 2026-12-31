@@ -121,13 +121,19 @@ test_search_everywhere_button (void)
         g_assert_nonnull (button);
         g_assert_false (gtk_widget_get_visible (button));
 
+        GtkWidget *ancestor = gtk_widget_get_ancestor (button, ADW_TYPE_OVERLAY_SPLIT_VIEW);
+        AdwOverlaySplitView *split_view = ADW_OVERLAY_SPLIT_VIEW (ancestor);
+        double narrow_width = adw_overlay_split_view_get_max_sidebar_width (split_view);
+
         g_settings_set_boolean (nautilus_preferences,
                                 NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON, TRUE);
         g_assert_true (gtk_widget_get_visible (button));
+        g_assert_cmpfloat (adw_overlay_split_view_get_max_sidebar_width (split_view), >, narrow_width);
 
         g_settings_reset (nautilus_preferences,
                           NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON);
         g_assert_false (gtk_widget_get_visible (button));
+        g_assert_cmpfloat (adw_overlay_split_view_get_max_sidebar_width (split_view), ==, narrow_width);
 
         gtk_window_destroy (windows[i]);
     }
