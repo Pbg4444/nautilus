@@ -5,6 +5,7 @@
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
 #include <nautilus-sidebar.h>
+#include <nautilus-scheme.h>
 #include <nautilus-tag-manager.h>
 
 #include <test-utilities.h>
@@ -29,6 +30,35 @@ test_sidebar_set_location (void)
     g_assert_true (g_file_equal (view_location, home_location));
 }
 
+static void
+test_sidebar_starred_enabled (void)
+{
+    g_autoptr (NautilusSidebar) sidebar = g_object_ref_sink (NAUTILUS_PLACES_SIDEBAR (nautilus_sidebar_new ()));
+    g_autoptr (GFile) starred_location = g_file_new_for_uri (SCHEME_STARRED ":///");
+    g_autoptr (GFile) home_location = g_file_new_for_path (g_get_home_dir ());
+    NautilusTagManager *tag_manager = nautilus_tag_manager_get ();
+
+    nautilus_sidebar_set_location (sidebar, starred_location);
+
+    g_autoptr (GFile) enabled_location = nautilus_sidebar_get_location (sidebar);
+    g_assert_nonnull (enabled_location);
+    g_assert_true (nautilus_tag_manager_can_star_contents (tag_manager, home_location));
+
+    g_settings_set_boolean (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED, FALSE);
+    nautilus_sidebar_set_location (sidebar, starred_location);
+
+    g_autoptr (GFile) disabled_location = nautilus_sidebar_get_location (sidebar);
+    g_assert_null (disabled_location);
+    g_assert_false (nautilus_tag_manager_can_star_contents (tag_manager, home_location));
+
+    g_settings_reset (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED);
+    nautilus_sidebar_set_location (sidebar, starred_location);
+
+    g_autoptr (GFile) reenabled_location = nautilus_sidebar_get_location (sidebar);
+    g_assert_nonnull (reenabled_location);
+    g_assert_true (nautilus_tag_manager_can_star_contents (tag_manager, home_location));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -48,6 +78,8 @@ main (int   argc,
 
     g_test_add_func ("/sidebar/set_location",
                      test_sidebar_set_location);
+    g_test_add_func ("/sidebar/starred-enabled",
+                     test_sidebar_starred_enabled);
 
     return g_test_run ();
 }

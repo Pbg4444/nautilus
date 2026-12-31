@@ -38,6 +38,7 @@
 #include "nautilus-properties.h"
 #include "nautilus-scheme.h"
 #include "nautilus-sidebar-row.h"
+#include "nautilus-tag-manager.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
@@ -752,13 +753,16 @@ update_places (NautilusSidebar *sidebar)
         g_object_unref (start_icon);
     }
 
-    start_icon = g_themed_icon_new_with_default_fallbacks ("starred-symbolic");
-    add_place (sidebar, NAUTILUS_SIDEBAR_ROW_BUILT_IN,
-               NAUTILUS_SIDEBAR_SECTION_DEFAULT_LOCATIONS,
-               _("Starred"), start_icon, NULL, SCHEME_STARRED ":///",
-               NULL, NULL, 0,
-               _("Starred Files"));
-    g_object_unref (start_icon);
+    if (nautilus_tag_manager_get_enabled (nautilus_tag_manager_get ()))
+    {
+        start_icon = g_themed_icon_new_with_default_fallbacks ("starred-symbolic");
+        add_place (sidebar, NAUTILUS_SIDEBAR_ROW_BUILT_IN,
+                   NAUTILUS_SIDEBAR_SECTION_DEFAULT_LOCATIONS,
+                   _("Starred"), start_icon, NULL, SCHEME_STARRED ":///",
+                   NULL, NULL, 0,
+                   _("Starred Files"));
+        g_object_unref (start_icon);
+    }
 
     /* desktop */
     if (sidebar->show_desktop)
@@ -3213,6 +3217,10 @@ nautilus_sidebar_init (NautilusSidebar *sidebar)
     NautilusApplication *app = NAUTILUS_APPLICATION (g_application_get_default ());
     sidebar->bookmark_list = nautilus_application_get_bookmarks (app);
     g_signal_connect_object (sidebar->bookmark_list, "changed",
+                             G_CALLBACK (update_places), sidebar,
+                             G_CONNECT_SWAPPED);
+
+    g_signal_connect_object (nautilus_tag_manager_get (), "notify::enabled",
                              G_CALLBACK (update_places), sidebar,
                              G_CONNECT_SWAPPED);
 

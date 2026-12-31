@@ -1268,6 +1268,21 @@ update_star_unstar_actions (NautilusWindowSlot *self)
 }
 
 static void
+on_starring_enabled_changed (NautilusWindowSlot *self)
+{
+    update_star_unstar_actions (self);
+
+    if (self->location != NULL &&
+        g_file_has_uri_scheme (self->location, SCHEME_STARRED) &&
+        !nautilus_tag_manager_get_enabled (nautilus_tag_manager_get ()))
+    {
+        g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+
+        nautilus_window_slot_open_location_full (self, home, NULL);
+    }
+}
+
+static void
 nautilus_window_slot_init (NautilusWindowSlot *self)
 {
     g_autofree char *home_uri = nautilus_get_home_directory_uri ();
@@ -1338,6 +1353,11 @@ nautilus_window_slot_init (NautilusWindowSlot *self)
                              G_CALLBACK (update_star_unstar_actions),
                              self,
                              G_CONNECT_SWAPPED);
+    g_signal_connect_object (nautilus_tag_manager_get (),
+                             "notify::enabled",
+                             G_CALLBACK (on_starring_enabled_changed),
+                             self,
+                             G_CONNECT_SWAPPED);
 
     self->fd_holder = nautilus_fd_holder_new ();
 
@@ -1366,7 +1386,16 @@ nautilus_window_slot_open_location_full (NautilusWindowSlot *self,
                                          GFile              *location,
                                          NautilusFileList   *new_selection)
 {
+    g_autoptr (GFile) home = NULL;
+
     nautilus_window_slot_set_search_global (self, FALSE);
+
+    if (g_file_has_uri_scheme (location, SCHEME_STARRED) &&
+        !nautilus_tag_manager_get_enabled (nautilus_tag_manager_get ()))
+    {
+        home = g_file_new_for_path (g_get_home_dir ());
+        location = home;
+    }
 
     if (self->location != NULL && g_file_equal (self->location, location))
     {

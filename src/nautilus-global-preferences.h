@@ -108,6 +108,9 @@ typedef enum
 /* Full Text Search enabled */
 #define NAUTILUS_PREFERENCES_FTS_ENABLED "fts-enabled"
 
+/* Starred files */
+#define NAUTILUS_PREFERENCES_STARRED_ENABLED "starred-enabled"
+
 /* Date and time format in the view */
 #define NAUTILUS_PREFERENCES_DATE_TIME_FORMAT "date-time-format"
 

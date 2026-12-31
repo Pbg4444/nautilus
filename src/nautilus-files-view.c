@@ -8986,6 +8986,9 @@ nautilus_files_view_init (NautilusFilesView *self)
     g_signal_connect_object (nautilus_signaller_get_current (), "popup-menu-changed",
                              G_CALLBACK (schedule_update_context_menus), self, G_CONNECT_SWAPPED);
 
+    g_signal_connect_object (nautilus_tag_manager_get (), "notify::enabled",
+                             G_CALLBACK (schedule_update_context_menus), self, G_CONNECT_SWAPPED);
+
     g_signal_connect_object (nautilus_preferences,
                              "changed::" NAUTILUS_PREFERENCES_DEFAULT_SORT_ORDER,
                              G_CALLBACK (update_sort_order_from_metadata_and_preferences),

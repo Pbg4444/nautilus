@@ -20,6 +20,8 @@ NautilusTagManager* nautilus_tag_manager_new                (void);
 NautilusTagManager* nautilus_tag_manager_new_dummy          (void);
 NautilusTagManager* nautilus_tag_manager_get                (void);
 
+gboolean            nautilus_tag_manager_get_enabled        (NautilusTagManager *self);
+
 GList*              nautilus_tag_manager_get_starred_files (NautilusTagManager *self);
 
 void                nautilus_tag_manager_announce_unstarred_cb (GObject      *object,

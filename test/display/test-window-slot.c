@@ -14,6 +14,7 @@
 #include <nautilus-file-utilities.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-resources.h>
+#include <nautilus-scheme.h>
 #include <nautilus-tag-manager.h>
 #include <nautilus-view-model.h>
 #include <nautilus-window-slot.h>
@@ -58,6 +59,36 @@ test_open_regular_file_location (void)
     test_clear_tmp_dir ();
 }
 
+static void
+wait_for_location (NautilusWindowSlot *slot,
+                   GFile              *location)
+{
+    ITER_CONTEXT_WHILE (nautilus_window_slot_get_location (slot) == NULL ||
+                        !g_file_equal (nautilus_window_slot_get_location (slot), location));
+}
+
+static void
+test_starred_location_disabled (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    g_autoptr (GFile) starred_location = g_file_new_for_uri (SCHEME_STARRED ":///");
+    g_autoptr (GFile) home_location = g_file_new_for_path (g_get_home_dir ());
+
+    nautilus_window_slot_open_location_full (slot, starred_location, NULL);
+    wait_for_location (slot, starred_location);
+
+    /* Disabling starred files leaves the location */
+    g_settings_set_boolean (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED, FALSE);
+    wait_for_location (slot, home_location);
+
+    /* It can't be opened while disabled */
+    g_autoptr (NautilusWindowSlot) new_slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    nautilus_window_slot_open_location_full (new_slot, starred_location, NULL);
+    wait_for_location (new_slot, home_location);
+
+    g_settings_reset (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -85,6 +116,8 @@ main (int   argc,
 
     g_test_add_func ("/window-slot/open-file-location",
                      test_open_regular_file_location);
+    g_test_add_func ("/window-slot/starred-location-disabled",
+                     test_starred_location_disabled);
 
     return g_test_run ();
 }

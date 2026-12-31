@@ -12,6 +12,7 @@
 #include "nautilus-file.h"
 #include "nautilus-file-undo-operations.h"
 #include "nautilus-file-undo-manager.h"
+#include "nautilus-global-preferences.h"
 
 #include <glib/gi18n.h>
 #include <tinysparql.h>
@@ -19,6 +20,8 @@
 struct _NautilusTagManager
 {
     GObject object;
+
+    gboolean enabled;
 
     gboolean database_ok;
     TrackerSparqlConnection *db;
@@ -49,6 +52,15 @@ typedef struct
     GList *selection;
     gboolean star;
 } UpdateData;
+
+enum
+{
+    PROP_0,
+    PROP_ENABLED,
+    N_PROPS
+};
+
+static GParamSpec *properties[N_PROPS] = { NULL, };
 
 enum
 {
@@ -165,6 +177,56 @@ on_update_callback (GObject      *object,
 }
 
 /**
+ * nautilus_tag_manager_get_enabled:
+ * @self: The tag manager singleton
+ *
+ * While disabled, no file is reported as starred and none can be starred. The
+ * database is still kept up to date, so that stars are intact when it's enabled
+ * again.
+ *
+ * Returns: Whether the user wants to use starred files.
+ */
+gboolean
+nautilus_tag_manager_get_enabled (NautilusTagManager *self)
+{
+    return self->enabled;
+}
+
+static void
+nautilus_tag_manager_set_enabled (NautilusTagManager *self,
+                                  gboolean            enabled)
+{
+    if (self->enabled == enabled)
+    {
+        return;
+    }
+
+    self->enabled = enabled;
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_ENABLED]);
+
+    /* All starred files have gained or lost their star. */
+    g_autolist (NautilusFile) changed_files = NULL;
+    GHashTableIter starred_iter;
+    gchar *starred_uri;
+
+    g_hash_table_iter_init (&starred_iter, self->starred_file_uris);
+    while (g_hash_table_iter_next (&starred_iter, (gpointer *) &starred_uri, NULL))
+    {
+        changed_files = g_list_prepend (changed_files, nautilus_file_get_by_uri (starred_uri));
+    }
+
+    for (GList *l = changed_files; l != NULL; l = l->next)
+    {
+        g_object_notify (G_OBJECT (l->data), "a11y-name");
+    }
+
+    if (changed_files != NULL)
+    {
+        g_signal_emit (self, signals[STARRED_CHANGED], 0, changed_files);
+    }
+}
+
+/**
  * nautilus_tag_manager_get_starred_files:
  * @self: The tag manager singleton
  *
@@ -176,6 +238,11 @@ nautilus_tag_manager_get_starred_files (NautilusTagManager *self)
     GHashTableIter starred_iter;
     gchar *starred_uri;
     GList *starred_files = NULL;
+
+    if (!self->enabled)
+    {
+        return NULL;
+    }
 
     g_hash_table_iter_init (&starred_iter, self->starred_file_uris);
     while (g_hash_table_iter_next (&starred_iter, (gpointer *) &starred_uri, NULL))
@@ -379,7 +446,7 @@ gboolean
 nautilus_tag_manager_file_is_starred (NautilusTagManager *self,
                                       const gchar        *file_uri)
 {
-    return g_hash_table_contains (self->starred_file_uris, file_uri);
+    return self->enabled && g_hash_table_contains (self->starred_file_uris, file_uri);
 }
 
 void
@@ -575,6 +642,52 @@ nautilus_tag_manager_finalize (GObject *object)
 }
 
 static void
+nautilus_tag_manager_get_property (GObject    *object,
+                                   guint       prop_id,
+                                   GValue     *value,
+                                   GParamSpec *pspec)
+{
+    NautilusTagManager *self = NAUTILUS_TAG_MANAGER (object);
+
+    switch (prop_id)
+    {
+        case PROP_ENABLED:
+        {
+            g_value_set_boolean (value, self->enabled);
+        }
+        break;
+
+        default:
+        {
+            G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+        }
+    }
+}
+
+static void
+nautilus_tag_manager_set_property (GObject      *object,
+                                   guint         prop_id,
+                                   const GValue *value,
+                                   GParamSpec   *pspec)
+{
+    NautilusTagManager *self = NAUTILUS_TAG_MANAGER (object);
+
+    switch (prop_id)
+    {
+        case PROP_ENABLED:
+        {
+            nautilus_tag_manager_set_enabled (self, g_value_get_boolean (value));
+        }
+        break;
+
+        default:
+        {
+            G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+        }
+    }
+}
+
+static void
 nautilus_tag_manager_class_init (NautilusTagManagerClass *klass)
 {
     GObjectClass *oclass;
@@ -582,6 +695,15 @@ nautilus_tag_manager_class_init (NautilusTagManagerClass *klass)
     oclass = G_OBJECT_CLASS (klass);
 
     oclass->finalize = nautilus_tag_manager_finalize;
+    oclass->get_property = nautilus_tag_manager_get_property;
+    oclass->set_property = nautilus_tag_manager_set_property;
+
+    properties[PROP_ENABLED] = g_param_spec_boolean ("enabled", NULL, NULL,
+                                                     FALSE,
+                                                     G_PARAM_READWRITE |
+                                                     G_PARAM_STATIC_STRINGS |
+                                                     G_PARAM_EXPLICIT_NOTIFY);
+    g_object_class_install_properties (oclass, N_PROPS, properties);
 
     signals[STARRED_CHANGED] = g_signal_new ("starred-changed",
                                              NAUTILUS_TYPE_TAG_MANAGER,
@@ -710,6 +832,11 @@ nautilus_tag_manager_init (NautilusTagManager *self)
                                                      NULL);
     self->home = g_file_new_for_path (g_get_home_dir ());
 
+    nautilus_global_preferences_init ();
+    g_settings_bind (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED,
+                     self, "enabled",
+                     G_SETTINGS_BIND_GET);
+
     if (make_dummy_instance)
     {
         /* Skip database initiation for nautilus_tag_manager_new_dummy(). */
@@ -742,7 +869,8 @@ nautilus_tag_manager_can_star_contents (NautilusTagManager *self,
      * This avoids the starred files database growing too big.
      * See https://gitlab.gnome.org/GNOME/nautilus/-/merge_requests/553#note_903108
      */
-    return g_file_has_prefix (directory, self->home) || g_file_equal (directory, self->home);
+    return self->enabled &&
+           (g_file_has_prefix (directory, self->home) || g_file_equal (directory, self->home));
 }
 
 gboolean
@@ -753,7 +881,7 @@ nautilus_tag_manager_can_star_location (NautilusTagManager *self,
      * This avoids the starred files database growing too big.
      * See https://gitlab.gnome.org/GNOME/nautilus/-/merge_requests/553#note_903108
      */
-    return g_file_has_prefix (directory, self->home);
+    return self->enabled && g_file_has_prefix (directory, self->home);
 }
 
 static void

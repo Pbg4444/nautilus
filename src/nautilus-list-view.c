@@ -194,6 +194,7 @@ apply_columns_settings (NautilusListView  *self,
     g_autolist (NautilusColumn) all_columns = NULL;
     NautilusFile *file = nautilus_list_base_get_directory_as_file (NAUTILUS_LIST_BASE (self));
     g_autoptr (GFile) location = NULL;
+    NautilusTagManager *tag_manager = nautilus_tag_manager_get ();
     GListModel *old_view_columns;
     g_autoptr (GHashTable) visible_columns_hash = NULL;
     g_autoptr (GHashTable) old_view_columns_hash = NULL;
@@ -221,7 +222,7 @@ apply_columns_settings (NautilusListView  *self,
     g_hash_table_insert (visible_columns_hash, g_strdup ("name"), g_strdup ("name"));
 
     /* always show star column if supported */
-    if (nautilus_tag_manager_can_star_contents (nautilus_tag_manager_get (), location) ||
+    if (nautilus_tag_manager_can_star_contents (tag_manager, location) ||
         g_file_has_uri_scheme (location, SCHEME_STARRED))
     {
         g_hash_table_insert (visible_columns_hash, g_strdup ("starred"), g_strdup ("starred"));
@@ -235,6 +236,11 @@ apply_columns_settings (NautilusListView  *self,
                                  g_ascii_strdown (visible_columns[i], -1),
                                  g_ascii_strdown (visible_columns[i], -1));
         }
+    }
+
+    if (!nautilus_tag_manager_get_enabled (tag_manager))
+    {
+        g_hash_table_remove (visible_columns_hash, "starred");
     }
 
     old_view_columns_hash = g_hash_table_new_full (g_str_hash,
@@ -1153,6 +1159,10 @@ nautilus_list_view_init (NautilusListView *self)
     g_signal_connect_object (nautilus_list_view_preferences,
                              "changed::" NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE,
                              G_CALLBACK (nautilus_list_view_reload),
+                             self,
+                             G_CONNECT_SWAPPED);
+    g_signal_connect_object (nautilus_tag_manager_get (), "notify::enabled",
+                             G_CALLBACK (update_columns_settings_from_metadata_and_preferences),
                              self,
                              G_CONNECT_SWAPPED);
 

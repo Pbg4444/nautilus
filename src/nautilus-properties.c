@@ -758,24 +758,31 @@ on_starred_changed (NautilusTagManager *tag_manager,
 }
 
 static void
+update_star_button (NautilusPropertiesWidget *self)
+{
+    NautilusTagManager *tag_manager = nautilus_tag_manager_get ();
+    g_autoptr (GFile) parent_location = nautilus_file_get_parent_location (get_file (self));
+    gboolean can_star = parent_location != NULL &&
+                        nautilus_tag_manager_can_star_contents (tag_manager, parent_location);
+
+    gtk_widget_set_visible (self->star_button, can_star);
+    if (can_star)
+    {
+        update_star (self, tag_manager);
+    }
+}
+
+static void
 setup_star_button (NautilusPropertiesWidget *self)
 {
     NautilusTagManager *tag_manager = nautilus_tag_manager_get ();
-    NautilusFile *file = get_file (self);
-    g_autoptr (GFile) parent_location = nautilus_file_get_parent_location (file);
 
-    if (parent_location == NULL)
-    {
-        return;
-    }
+    update_star_button (self);
 
-    if (nautilus_tag_manager_can_star_contents (tag_manager, parent_location))
-    {
-        gtk_widget_set_visible (self->star_button, TRUE);
-        update_star (self, tag_manager);
-        g_signal_connect_object (tag_manager, "starred-changed",
-                                 G_CALLBACK (on_starred_changed), self, G_CONNECT_DEFAULT);
-    }
+    g_signal_connect_object (tag_manager, "starred-changed",
+                             G_CALLBACK (on_starred_changed), self, G_CONNECT_DEFAULT);
+    g_signal_connect_object (tag_manager, "notify::enabled",
+                             G_CALLBACK (update_star_button), self, G_CONNECT_SWAPPED);
 }
 
 static void

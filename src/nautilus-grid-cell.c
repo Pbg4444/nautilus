@@ -283,6 +283,17 @@ on_starred_changed (NautilusTagManager *tag_manager,
 }
 
 static void
+on_starring_enabled_changed (NautilusGridCell *self)
+{
+    g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (NAUTILUS_VIEW_CELL (self));
+
+    if (item != NULL)
+    {
+        update_emblems (self);
+    }
+}
+
+static void
 nautilus_grid_cell_dispose (GObject *object)
 {
     NautilusGridCell *self = (NautilusGridCell *) object;
@@ -510,6 +521,9 @@ nautilus_grid_cell_init (NautilusGridCell *self)
 
     g_signal_connect_object (nautilus_tag_manager_get (), "starred-changed",
                              G_CALLBACK (on_starred_changed), self, G_CONNECT_DEFAULT);
+    g_signal_connect_object (nautilus_tag_manager_get (), "notify::enabled",
+                             G_CALLBACK (on_starring_enabled_changed), self,
+                             G_CONNECT_SWAPPED);
 
     g_signal_connect_object (nautilus_preferences, "changed::" NAUTILUS_PREFERENCES_DATE_TIME_FORMAT,
                              G_CALLBACK (update_captions), self,
