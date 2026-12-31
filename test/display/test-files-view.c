@@ -1267,6 +1267,41 @@ test_load_dir (void)
     test_clear_tmp_dir ();
 }
 
+static void
+test_show_email (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                      NAUTILUS_VIEW_GRID_ID,
+                                                                      &slot);
+    GActionGroup *group = nautilus_files_view_get_private_action_group (files_view);
+    GAction *action = g_action_map_lookup_action (G_ACTION_MAP (group), "send-email");
+    g_autoptr (GFile) tmp_location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GError) error = NULL;
+    g_autoptr (GAppInfo) mail_app = g_app_info_create_from_commandline ("true", "Test Mail App",
+                                                                        G_APP_INFO_CREATE_NONE,
+                                                                        &error);
+    g_assert_no_error (error);
+    g_app_info_set_as_default_for_type (mail_app, "x-scheme-handler/mailto", &error);
+    g_assert_no_error (error);
+
+    create_multiple_files ("email_test", 1);
+    nautilus_files_view_set_location (files_view, tmp_location);
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (files_view));
+
+    /* Hidden by default, even though there is an app to handle it */
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.select-all", NULL);
+    g_assert_false (g_action_get_enabled (action));
+
+    /* This view is not in a window, so only selection changes update its actions */
+    g_settings_set_boolean (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_EMAIL, TRUE);
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.invert-selection", NULL);
+    ITER_CONTEXT_WHILE (!g_action_get_enabled (action));
+
+    g_settings_reset (nautilus_preferences, NAUTILUS_PREFERENCES_SHOW_EMAIL);
+    test_clear_tmp_dir ();
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -1315,6 +1350,8 @@ main (int   argc,
                      test_extract_action);
     g_test_add_func ("/view/actions/open_item_location/search",
                      test_open_item_location_in_search);
+    g_test_add_func ("/view/actions/email",
+                     test_show_email);
     g_test_add_func ("/view/actions/zoom",
                      test_zoom_actions);
 

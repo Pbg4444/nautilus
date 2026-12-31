@@ -7129,7 +7129,9 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
                               !settings_show_create_link);
     files_action_set_enabled (self, "send-email",
                               mode == NAUTILUS_MODE_BROWSE &&
-                              app_info_mailto != NULL);
+                              app_info_mailto != NULL &&
+                              g_settings_get_boolean (nautilus_preferences,
+                                                      NAUTILUS_PREFERENCES_SHOW_EMAIL));
     files_action_set_enabled (self, "copy-to",
                               mode == NAUTILUS_MODE_BROWSE &&
                               can_copy_files);
@@ -8905,6 +8907,9 @@ nautilus_files_view_init (NautilusFilesView *self)
                              G_CALLBACK (update_sort_order_from_metadata_and_preferences),
                              self,
                              G_CONNECT_SWAPPED);
+    g_signal_connect_object (nautilus_preferences,
+                             "changed::" NAUTILUS_PREFERENCES_SHOW_EMAIL,
+                             G_CALLBACK (schedule_update_context_menus), self, G_CONNECT_SWAPPED);
     g_signal_connect_swapped (gtk_filechooser_preferences,
                               "changed::" NAUTILUS_PREFERENCES_SHOW_HIDDEN_FILES,
                               G_CALLBACK (show_hidden_files_changed_callback), self);

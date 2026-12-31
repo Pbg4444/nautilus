@@ -103,6 +103,11 @@
       <summary>Whether to show context menu items to create links from copied or selected files</summary>
       <description>If set to true, Files will show context menu items to create links from the copied or selected files.</description>
     </key>
+    <key type="b" name="show-email">
+      <default>false</default>
+      <summary>Whether to show a context menu item to send files by email</summary>
+      <description>If set to true, Files will show a context menu item to attach the selected files to a new email.</description>
+    </key>
     <key name="show-directory-item-counts" enum="org.gnome.nautilus.SpeedTradeoff">
       <aliases><alias value='local_only' target='local-only'/></aliases>
       <default>'local-only'</default>
