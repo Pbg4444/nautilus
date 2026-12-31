@@ -13,6 +13,7 @@
 #include <nautilus-files-view.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-global-preferences.h>
+#include <nautilus-network-view.h>
 #include <nautilus-resources.h>
 #include <nautilus-scheme.h>
 #include <nautilus-tag-manager.h>
@@ -89,6 +90,97 @@ test_starred_location_disabled (void)
     g_settings_reset (nautilus_preferences, NAUTILUS_PREFERENCES_STARRED_ENABLED);
 }
 
+static gboolean
+has_descendant_of_type (GtkWidget *widget,
+                        GType      type)
+{
+    if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type))
+    {
+        return TRUE;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        if (has_descendant_of_type (child, type))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static void
+open_and_check_view_contents (NautilusWindowSlot *slot,
+                              GFile              *location,
+                              NautilusFile       *regular_file)
+{
+    NautilusFilesView *view = nautilus_window_slot_get_current_view (slot);
+    NautilusViewModel *model = nautilus_files_view_get_private_model (view);
+    gboolean loaded = FALSE;
+
+    nautilus_window_slot_open_location_full (slot, location, NULL);
+
+    while (!loaded)
+    {
+        gboolean is_network_view = has_descendant_of_type (GTK_WIDGET (view), NAUTILUS_TYPE_NETWORK_VIEW);
+        gboolean has_regular_file = nautilus_view_model_get_item_for_file (model, regular_file) != NULL;
+        guint n_items = g_list_model_get_n_items (G_LIST_MODEL (model));
+
+        /* Neither view may show the contents of the other one, not even while
+         * the new location is still loading. */
+        if (is_network_view)
+        {
+            g_assert_false (has_regular_file);
+        }
+        else
+        {
+            g_assert_true (has_regular_file || n_items == 0);
+        }
+
+        loaded = g_file_equal (nautilus_window_slot_get_location (slot), location) &&
+                 !nautilus_files_view_get_loading (view);
+
+        if (!loaded)
+        {
+            g_main_context_iteration (NULL, TRUE);
+        }
+    }
+}
+
+static void
+test_network_view_transition (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    g_autoptr (GFile) network_location = g_file_new_for_uri (SCHEME_NETWORK_VIEW ":///");
+    g_autoptr (GFile) dir_location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) file_location = g_file_get_child (dir_location, "regular-file.txt");
+    g_autoptr (NautilusFile) file = nautilus_file_get (file_location);
+    g_autoptr (GError) error = NULL;
+
+    g_assert_true (g_file_set_contents (g_file_peek_path (file_location), "test", -1, &error));
+    g_assert_no_error (error);
+
+    nautilus_window_slot_open_location_full (slot, dir_location, NULL);
+    wait_for_location (slot, dir_location);
+
+    NautilusFilesView *view = nautilus_window_slot_get_current_view (slot);
+
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (view));
+
+    open_and_check_view_contents (slot, network_location, file);
+    g_assert_cmpuint (nautilus_files_view_get_view_id (view), ==, NAUTILUS_VIEW_NETWORK_ID);
+    g_assert_true (has_descendant_of_type (GTK_WIDGET (view), NAUTILUS_TYPE_NETWORK_VIEW));
+
+    open_and_check_view_contents (slot, dir_location, file);
+    g_assert_cmpuint (nautilus_files_view_get_view_id (view), !=, NAUTILUS_VIEW_NETWORK_ID);
+    g_assert_false (has_descendant_of_type (GTK_WIDGET (view), NAUTILUS_TYPE_NETWORK_VIEW));
+
+    test_clear_tmp_dir ();
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -118,6 +210,8 @@ main (int   argc,
                      test_open_regular_file_location);
     g_test_add_func ("/window-slot/starred-location-disabled",
                      test_starred_location_disabled);
+    g_test_add_func ("/window-slot/network-view-transition",
+                     test_network_view_transition);
 
     return g_test_run ();
 }

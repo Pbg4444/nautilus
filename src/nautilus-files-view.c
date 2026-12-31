@@ -151,6 +151,7 @@ struct _NautilusFilesView
     guint transition_timeout_id;
     gboolean begin_loading_delayed;
     gboolean clear_pending;
+    guint pending_view_id;
 
     guint display_pending_source_id;
     guint changes_timeout_id;
@@ -259,6 +260,10 @@ typedef struct
 /* forward declarations */
 
 static void     display_selection_info_idle_callback (gpointer data);
+static void     change_inner_view (NautilusFilesView *self,
+                                   guint              id);
+static void     apply_pending_view_change (NautilusFilesView *self);
+static void     stop_loading (NautilusFilesView *self);
 static void     load_directory (NautilusFilesView *view,
                                 NautilusDirectory *directory);
 static void on_clipboard_owner_changed (GdkClipboard *clipboard,
@@ -1011,13 +1016,19 @@ nautilus_files_view_is_searching (NautilusFilesView *self)
  * nautilus_files_view_get_view_id:
  * @self: a #NautilusFilesView
  *
- * Retrieves the view id that represents the @self type.
+ * Retrieves the view id that represents the @self type. If a change of view is
+ * waiting for the new contents, this is the id of the upcoming view.
  *
  * Returns: a guint representing the view type
  */
 guint
 nautilus_files_view_get_view_id (NautilusFilesView *self)
 {
+    if (self->pending_view_id != NAUTILUS_VIEW_INVALID_ID)
+    {
+        return self->pending_view_id;
+    }
+
     return nautilus_list_base_get_view_info (self->list_base).view_id;
 }
 
@@ -3556,6 +3567,12 @@ nautilus_files_view_set_location (NautilusFilesView *self,
          * after load_directory() is called for the new directory, otherwise it
          * could try to load the existing search query's base directory. */
         nautilus_files_view_set_search_query (self, NULL);
+    }
+
+    if (self->transition_timeout_id == 0)
+    {
+        /* Nothing was loaded, so there is no transition to wait for. */
+        apply_pending_view_change (self);
     }
 }
 
@@ -7822,11 +7839,32 @@ emit_begin_loading (NautilusFilesView *self)
 }
 
 static void
+apply_pending_view_change (NautilusFilesView *self)
+{
+    guint view_id = self->pending_view_id;
+
+    self->pending_view_id = NAUTILUS_VIEW_INVALID_ID;
+
+    if (view_id != NAUTILUS_VIEW_INVALID_ID)
+    {
+        change_inner_view (self, view_id);
+    }
+}
+
+static void
 transition_emit_delayed_signals (NautilusFilesView *self)
 {
     self->transition_timeout_id = 0;
 
+    if (self->pending_view_id != NAUTILUS_VIEW_INVALID_ID)
+    {
+        /* The old contents must not show up in the new view. */
+        self->clear_pending = FALSE;
+    }
+
     g_signal_emit (self, signals[CLEAR], 0);
+
+    apply_pending_view_change (self);
 
     if (self->begin_loading_delayed)
     {
@@ -7862,7 +7900,7 @@ load_directory (NautilusFilesView *self,
     g_assert (NAUTILUS_IS_FILES_VIEW (self));
     g_assert (NAUTILUS_IS_DIRECTORY (directory));
 
-    nautilus_files_view_stop_loading (self);
+    stop_loading (self);
 
     /* To make navigation feel fast and smooth, avoid blanking the view temporarily.
      * This especially helps when transitioning to search results.
@@ -8063,18 +8101,9 @@ disconnect_directory_handlers (NautilusFilesView *self)
                                   &self->directory_as_file);
 }
 
-/**
- * nautilus_files_view_stop_loading:
- *
- * Stop the current ongoing process, such as switching to a new uri.
- * @view: NautilusFilesView in question.
- *
- **/
-void
-nautilus_files_view_stop_loading (NautilusFilesView *self)
+static void
+stop_loading (NautilusFilesView *self)
 {
-    g_return_if_fail (NAUTILUS_IS_FILES_VIEW (self));
-
     unschedule_display_of_pending_files (self);
     reset_update_interval (self);
 
@@ -8091,6 +8120,28 @@ nautilus_files_view_stop_loading (NautilusFilesView *self)
     done_loading (self, FALSE);
 
     disconnect_directory_handlers (self);
+}
+
+/**
+ * nautilus_files_view_stop_loading:
+ *
+ * Stop the current ongoing process, such as switching to a new uri.
+ * @view: NautilusFilesView in question.
+ *
+ **/
+void
+nautilus_files_view_stop_loading (NautilusFilesView *self)
+{
+    g_return_if_fail (NAUTILUS_IS_FILES_VIEW (self));
+
+    if (self->pending_view_id != NAUTILUS_VIEW_INVALID_ID && !self->in_destruction)
+    {
+        /* There won't be new contents to wait for. */
+        nautilus_view_model_remove_all_items (self->model);
+        apply_pending_view_change (self);
+    }
+
+    stop_loading (self);
 }
 
 static gboolean
@@ -9049,7 +9100,7 @@ create_inner_view (NautilusFilesView *self,
 const char *
 nautilus_files_view_get_toggle_icon_name (NautilusFilesView *self)
 {
-    guint view_id = nautilus_list_base_get_view_info (self->list_base).view_id;
+    guint view_id = nautilus_files_view_get_view_id (self);
 
     switch (view_id)
     {
@@ -9086,7 +9137,7 @@ const char *
 nautilus_files_view_get_toggle_tooltip (NautilusFilesView  *self,
                                         const char        **description)
 {
-    guint view_id = nautilus_list_base_get_view_info (self->list_base).view_id;
+    guint view_id = nautilus_files_view_get_view_id (self);
 
     switch (view_id)
     {
@@ -9118,9 +9169,9 @@ nautilus_files_view_get_toggle_tooltip (NautilusFilesView  *self,
     }
 }
 
-void
-nautilus_files_view_change (NautilusFilesView *self,
-                            guint              id)
+static void
+change_inner_view (NautilusFilesView *self,
+                   guint              id)
 {
     /* Prepare empty page for reuse. It's not destroyed because we own it. */
     gtk_widget_unparent (self->empty_view_page);
@@ -9149,6 +9200,46 @@ nautilus_files_view_change (NautilusFilesView *self,
      * actions and visible-columns). At the time of writing, there is no reason
      * to also update context menus. */
     nautilus_files_view_update_actions_state (self);
+}
+
+/**
+ * nautilus_files_view_change:
+ * @self: a #NautilusFilesView
+ * @id: the id of the new view
+ *
+ * Changes how the files are presented. If the contents of the previous location
+ * are still shown, this waits until they are replaced.
+ */
+void
+nautilus_files_view_change (NautilusFilesView *self,
+                            guint              id)
+{
+    if (self->transition_timeout_id != 0 && !nautilus_files_view_is_empty (self))
+    {
+        nautilus_files_view_queue_change (self, id);
+        return;
+    }
+
+    self->pending_view_id = NAUTILUS_VIEW_INVALID_ID;
+    change_inner_view (self, id);
+}
+
+/**
+ * nautilus_files_view_queue_change:
+ * @self: a #NautilusFilesView
+ * @id: the id of the new view
+ *
+ * Like nautilus_files_view_change(), but to be called before
+ * nautilus_files_view_set_location(). This way the old contents are never shown
+ * in the view meant for the new location.
+ */
+void
+nautilus_files_view_queue_change (NautilusFilesView *self,
+                                  guint              id)
+{
+    guint current_id = nautilus_list_base_get_view_info (self->list_base).view_id;
+
+    self->pending_view_id = id != current_id ? id : NAUTILUS_VIEW_INVALID_ID;
 }
 
 NautilusFilesView *

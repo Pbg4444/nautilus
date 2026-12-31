@@ -246,6 +246,23 @@ nautilus_window_slot_set_view_id (NautilusWindowSlot *self,
     g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TOOLTIP]);
 }
 
+static void
+nautilus_window_slot_queue_view_id (NautilusWindowSlot *self,
+                                    guint               view_id)
+{
+    g_return_if_fail (NAUTILUS_IS_FILES_VIEW (self->content_view));
+
+    if (nautilus_files_view_get_view_id (self->content_view) == view_id)
+    {
+        return;
+    }
+
+    nautilus_files_view_queue_change (self->content_view, view_id);
+
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_ICON_NAME]);
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TOOLTIP]);
+}
+
 static guint
 nautilus_window_slot_get_view_id_for_location (NautilusWindowSlot *self,
                                                GFile              *location)
@@ -1943,7 +1960,7 @@ got_file_info_for_view_selection_callback (NautilusFile *ready_file,
 
         if (self->content_view != NULL)
         {
-            nautilus_window_slot_set_view_id (self, view_id);
+            nautilus_window_slot_queue_view_id (self, view_id);
         }
         else
         {

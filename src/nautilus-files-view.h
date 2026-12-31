@@ -30,6 +30,8 @@ guint
 nautilus_files_view_get_view_id (NautilusFilesView *self);
 void                nautilus_files_view_change                           (NautilusFilesView  *self,
                                                                           guint               id);
+void                nautilus_files_view_queue_change                     (NautilusFilesView  *self,
+                                                                          guint               id);
 
 const char *
 nautilus_files_view_get_toggle_icon_name (NautilusFilesView *self);
