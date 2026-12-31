@@ -36,7 +36,10 @@ Adw.PreferencesDialog preferences_dialog {
         title: _("_Action to Open Items");
         use-underline: true;
 
-        body: Adw.ToggleGroup open_action_toggle_group {
+        [suffix]
+        Adw.ToggleGroup open_action_toggle_group {
+          valign: center;
+
           Adw.Toggle single_click_toggle {
             label: _("Single-Click");
             name: "single";
@@ -46,7 +49,7 @@ Adw.PreferencesDialog preferences_dialog {
             label: _("Double-Click");
             name: "double";
           }
-        };
+        }
       }
 
       Adw.ComboRow terminal_row {
