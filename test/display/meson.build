@@ -2,6 +2,7 @@ tests = {
   'test-application': {
     'is_parallel': false,
   },
+  'test-column-chooser': {},
   'test-nautilus-directory-async': {},
   'test-file-operations-create': {},
   'test-files-view': {

@@ -223,6 +223,13 @@ on_row_drag_cancel (GtkDragSource       *source,
     NautilusColumnChooser *chooser = user_data;
     guint pos;
 
+    if (chooser->drag_column == NULL)
+    {
+        /* Already dropped. Some compositors, e.g. Hyprland, report successful
+         * drags within the same application as cancelled. */
+        return TRUE;
+    }
+
     if (g_list_store_find (G_LIST_STORE (chooser->model), chooser->drag_column, &pos))
     {
         g_list_store_remove (G_LIST_STORE (chooser->model), pos);
@@ -281,6 +288,14 @@ on_row_drop (GtkDropTarget *self,
              gdouble        y,
              gpointer       user_data)
 {
+    GtkWidget *row = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (self));
+    NautilusColumnChooser *chooser;
+
+    chooser = NAUTILUS_COLUMN_CHOOSER (gtk_widget_get_ancestor (row, NAUTILUS_TYPE_COLUMN_CHOOSER));
+
+    /* The column was already moved on enter, so just accept its position. */
+    chooser->drag_column = NULL;
+
     return TRUE;
 }
 
