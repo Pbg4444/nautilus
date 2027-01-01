@@ -10,3 +10,9 @@
 
 GMountOperation *
 nautilus_unmount_operation_new (GtkWindow *parent);
+void
+nautilus_unmount_operation_add_mount (GMountOperation *operation,
+                                      GMount          *mount);
+void
+nautilus_unmount_operation_add_drive (GMountOperation *operation,
+                                      GDrive          *drive);

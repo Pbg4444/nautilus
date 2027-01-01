@@ -48,6 +48,7 @@
 #include "nautilus-tag-manager.h"
 #include "nautilus-thumbnails.h"
 #include "nautilus-ui-utilities.h"
+#include "nautilus-unmount-operation.h"
 
 #ifdef HAVE_SELINUX
 #include <selinux/selinux.h>
@@ -1318,6 +1319,7 @@ nautilus_file_stop (NautilusFile                  *file,
                 g_set_object (&op->cancellable, cancellable);
             }
 
+            nautilus_unmount_operation_add_drive (mount_op, drive);
             g_drive_stop (drive,
                           G_MOUNT_UNMOUNT_NONE,
                           mount_op,

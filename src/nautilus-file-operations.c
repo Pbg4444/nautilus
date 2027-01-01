@@ -73,6 +73,9 @@ typedef struct
     gboolean merge_all;
     gboolean replace_all;
     gboolean delete_all;
+    /* What it reads from and writes to, for finding the jobs using a volume. */
+    GList *sources;
+    GFile *destination;
 } CommonJob;
 
 typedef struct
@@ -266,6 +269,9 @@ static void scan_sources (GList      *files,
 
 static void
 abort_job (CommonJob *job);
+
+static gboolean
+job_aborted (CommonJob *job);
 
 static void empty_trash_thread_func (GTask        *task,
                                      gpointer      source_object,
@@ -486,6 +492,9 @@ get_truncated_parse_name (GFile *file)
     return g_utf8_truncate_middle (parse_name, MAXIMUM_DISPLAYED_FILE_NAME_LENGTH);
 }
 
+/* All unfinished jobs. Only accessed from the main thread. */
+static GList *unfinished_jobs = NULL;
+
 #define op_job_new(__type, parent_window, dbus_data) ((__type *) (init_common (sizeof (__type), parent_window, dbus_data)))
 
 static gpointer
@@ -514,12 +523,41 @@ init_common (gsize                           job_size,
     common->time = g_timer_new ();
     common->inhibit_cookie = 0;
 
+    unfinished_jobs = g_list_prepend (unfinished_jobs, common);
+
     return common;
+}
+
+static void
+set_job_locations (CommonJob *common,
+                   GList     *sources,
+                   GFile     *destination)
+{
+    for (GList *l = sources; l != NULL; l = l->next)
+    {
+        GFile *source = l->data;
+        g_autoptr (NautilusFile) file = nautilus_file_get_existing (source);
+
+        common->sources = g_list_prepend (common->sources, g_object_ref (source));
+
+        /* Recent and trashed files are actually somewhere else. */
+        if (file != NULL && nautilus_file_has_activation_uri (file))
+        {
+            common->sources = g_list_prepend (common->sources,
+                                              nautilus_file_get_activation_location (file));
+        }
+    }
+
+    g_set_object (&common->destination, destination);
 }
 
 static void
 finalize_common (CommonJob *common)
 {
+    unfinished_jobs = g_list_remove (unfinished_jobs, common);
+    g_clear_list (&common->sources, g_object_unref);
+    g_clear_object (&common->destination);
+
     nautilus_progress_info_finish (common->progress);
 
     if (common->inhibit_cookie != 0)
@@ -560,6 +598,95 @@ finalize_common (CommonJob *common)
     g_object_unref (common->progress);
     g_object_unref (common->cancellable);
     g_free (common);
+}
+
+static gboolean
+is_within (GFile *location,
+           GFile *root)
+{
+    return g_file_equal (location, root) || g_file_has_prefix (location, root);
+}
+
+/** Like is_within(), but also follows the symbolic links in a local path. */
+static gboolean
+folder_is_within (GFile *folder,
+                  GFile *root)
+{
+    if (is_within (folder, root))
+    {
+        return TRUE;
+    }
+    else if (!g_file_is_native (folder))
+    {
+        return FALSE;
+    }
+
+    g_autofree char *real_path = realpath (g_file_peek_path (folder), NULL);
+    g_autoptr (GFile) real_folder = real_path != NULL ? g_file_new_for_path (real_path) : NULL;
+
+    return real_folder != NULL && is_within (real_folder, root);
+}
+
+static gboolean
+job_uses_mount (CommonJob *common,
+                GFile     *root)
+{
+    if (common->destination != NULL && folder_is_within (common->destination, root))
+    {
+        return TRUE;
+    }
+
+    for (GList *l = common->sources; l != NULL; l = l->next)
+    {
+        g_autoptr (GFile) parent = g_file_get_parent (l->data);
+
+        /* A source folder can also contain the mount. If the source itself is
+         * a symbolic link, only the link is used, not its target. */
+        if (is_within (l->data, root) ||
+            g_file_has_prefix (root, l->data) ||
+            (parent != NULL && folder_is_within (parent, root)))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/**
+ * nautilus_file_operations_cancel_for_mounts:
+ * @roots: (element-type GFile): the root folders of the mounts
+ *
+ * Cancels all operations which read from or write to any of the mounts.
+ *
+ * Returns: Whether there are such operations. They need some time to finish, so
+ * call this again to find out if they are done.
+ */
+gboolean
+nautilus_file_operations_cancel_for_mounts (GList *roots)
+{
+    g_autolist (NautilusProgressInfo) infos = NULL;
+
+    for (GList *l = unfinished_jobs; l != NULL; l = l->next)
+    {
+        CommonJob *common = l->data;
+
+        for (GList *root = roots; root != NULL; root = root->next)
+        {
+            if (job_uses_mount (common, root->data))
+            {
+                infos = g_list_prepend (infos, g_object_ref (common->progress));
+                break;
+            }
+        }
+    }
+
+    for (GList *l = infos; l != NULL; l = l->next)
+    {
+        nautilus_progress_info_cancel (l->data);
+    }
+
+    return infos != NULL;
 }
 
 static void
@@ -648,6 +775,7 @@ typedef struct
 {
     GtkWindow *parent_window;
     NautilusFileOperationsDBusData *dbus_data;
+    GCancellable *cancellable;
 
     const char *heading;
     const char *body;
@@ -736,7 +864,9 @@ simple_dialog_cb (AdwAlertDialog          *dialog,
 {
     const char *response = adw_alert_dialog_choose_finish (dialog, result);
 
-    data->result = nautilus_dialog_response_from_string (response);
+    /* There is no response if the job is cancelled. */
+    data->result = response != NULL ? nautilus_dialog_response_from_string (response)
+                                    : RESPONSE_CANCEL;
     data->completed = TRUE;
 
     g_cond_signal (&data->cond);
@@ -749,6 +879,17 @@ do_run_simple_dialog (gpointer _data)
     DialogWithResponsesData *data = _data;
 
     g_mutex_lock (&data->mutex);
+
+    if (g_cancellable_is_cancelled (data->cancellable))
+    {
+        data->result = RESPONSE_CANCEL;
+        data->completed = TRUE;
+
+        g_cond_signal (&data->cond);
+        g_mutex_unlock (&data->mutex);
+
+        return G_SOURCE_REMOVE;
+    }
 
     /* Create the dialog. */
     AdwAlertDialog *dialog = nautilus_dialog_with_responses (data->heading,
@@ -767,7 +908,7 @@ do_run_simple_dialog (gpointer _data)
 
     adw_alert_dialog_choose (dialog,
                              GTK_WIDGET (data->parent_window),
-                             NULL,
+                             data->cancellable,
                              (GAsyncReadyCallback) simple_dialog_cb,
                              data);
 
@@ -784,6 +925,11 @@ run_dialog (CommonJob              *job,
             const char             *details,
             NautilusDialogResponse  responses)
 {
+    if (job_aborted (job))
+    {
+        return RESPONSE_CANCEL;
+    }
+
     g_timer_stop (job->time);
 
     if (g_test_initialized ())
@@ -823,6 +969,7 @@ run_dialog (CommonJob              *job,
     {
         .parent_window = job->parent_window,
         .dbus_data = job->dbus_data,
+        .cancellable = job->cancellable,
         .heading = heading,
         .body = body,
         .details = details,
@@ -1805,6 +1952,7 @@ setup_delete_job (GList                          *files,
     job->user_cancel = FALSE;
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
+    set_job_locations (&job->common, job->files, NULL);
 
     if (try_trash)
     {
@@ -1968,6 +2116,19 @@ do_unmount (UnmountData *data)
     else
     {
         mount_op = nautilus_unmount_operation_new (data->parent_window);
+    }
+
+    nautilus_unmount_operation_add_mount (mount_op, data->mount);
+
+    if (data->eject)
+    {
+        g_autoptr (GDrive) drive = g_mount_get_drive (data->mount);
+
+        if (drive != NULL)
+        {
+            /* Ejecting also unmounts the other volumes of the drive. */
+            nautilus_unmount_operation_add_drive (mount_op, drive);
+        }
     }
 
     g_signal_connect (mount_op, "show-unmount-progress",
@@ -2213,6 +2374,9 @@ empty_trash_prompt_cb (AdwDialog *dialog,
         job->mount_root_path = get_native_root_path (data->mount);
         job->done_callback = empty_trash_for_unmount_done;
         job->done_callback_data = data;
+
+        g_autoptr (GFile) root = g_mount_get_root (data->mount);
+        set_job_locations (&job->common, NULL, root);
 
         task = g_task_new (NULL, NULL, empty_trash_task_done, job);
         g_task_set_task_data (task, job, NULL);
@@ -4305,7 +4469,8 @@ handle_copy_move_conflict (CommonJob *job,
                                                    src,
                                                    dest,
                                                    dest_dir,
-                                                   suggestion);
+                                                   suggestion,
+                                                   job->cancellable);
 
     nautilus_progress_info_resume (job->progress);
     g_timer_continue (job->time);
@@ -4929,6 +5094,7 @@ copy_job_setup (GList                          *files,
      * button. */
     nautilus_progress_info_set_destination (((CommonJob *) job)->progress, target_dir);
     job->debuting_files = g_hash_table_new_full (g_file_hash, (GEqualFunc) g_file_equal, g_object_unref, NULL);
+    set_job_locations (&job->common, job->files, job->destination);
 
     return job;
 }
@@ -5502,6 +5668,7 @@ move_job_setup (GList                          *files,
      * button. */
     nautilus_progress_info_set_destination (((CommonJob *) job)->progress, job->destination);
     job->debuting_files = g_hash_table_new_full (g_file_hash, (GEqualFunc) g_file_equal, g_object_unref, NULL);
+    set_job_locations (&job->common, job->files, job->destination);
 
     return job;
 }
@@ -5945,6 +6112,7 @@ nautilus_file_operations_link (GList                          *files,
      * button. */
     nautilus_progress_info_set_destination (((CommonJob *) job)->progress, target_dir);
     job->debuting_files = g_hash_table_new_full (g_file_hash, (GEqualFunc) g_file_equal, g_object_unref, NULL);
+    set_job_locations (&job->common, job->files, job->destination);
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
@@ -5985,6 +6153,7 @@ nautilus_file_operations_duplicate (GList                          *files,
      * button. */
     nautilus_progress_info_set_destination (((CommonJob *) job)->progress, parent);
     job->debuting_files = g_hash_table_new_full (g_file_hash, (GEqualFunc) g_file_equal, g_object_unref, NULL);
+    set_job_locations (&job->common, job->files, job->destination);
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
@@ -6090,6 +6259,7 @@ nautilus_file_set_permissions_recursive (const char         *directory_path,
     job->dir_mask = dir_mask;
     job->done_callback = callback;
     job->done_callback_data = callback_data;
+    set_job_locations (&job->common, NULL, directory);
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
@@ -6650,6 +6820,7 @@ nautilus_file_operations_new_folder (GtkWidget                      *parent_view
     job->dest_dir = g_file_new_for_uri (parent_dir);
     job->filename = g_strdup (folder_name);
     job->make_dir = TRUE;
+    set_job_locations (&job->common, NULL, job->dest_dir);
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
@@ -6934,6 +7105,7 @@ nautilus_file_operations_paste_image_from_clipboard (GtkWidget                  
     job->location = NULL;
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
+    set_job_locations (&job->common, NULL, job->dest_dir);
 
     nautilus_progress_info_start (job->common.progress);
     nautilus_progress_info_set_status (job->common.progress, _("Retrieving clipboard data"), NULL);
@@ -6966,6 +7138,7 @@ nautilus_file_operations_save_image_from_texture (GtkWidget                     
     job->texture = g_object_ref (texture);
     job->done_callback = done_callback;
     job->done_callback_data = done_callback_data;
+    set_job_locations (&job->common, NULL, job->dest_dir);
 
     nautilus_progress_info_start (job->common.progress);
     nautilus_progress_info_set_status (job->common.progress, _("Retrieving image data"), NULL);
@@ -7005,6 +7178,10 @@ nautilus_file_operations_new_file_from_template (GtkWidget              *parent_
         job->src = g_file_new_for_uri (template_uri);
     }
 
+    set_job_locations (&job->common,
+                       job->src != NULL ? &(GList) { .data = job->src } : NULL,
+                       job->dest_dir);
+
     if (!nautilus_file_undo_manager_is_operating ())
     {
         job->common.undo_info = nautilus_file_undo_info_create_new (NAUTILUS_FILE_UNDO_OP_CREATE_FILE_FROM_TEMPLATE);
@@ -7041,6 +7218,7 @@ nautilus_file_operations_new_file (GtkWidget              *parent_view,
     job->src_data = g_memdup2 (initial_contents, length);
     job->length = length;
     job->filename = g_strdup (target_filename);
+    set_job_locations (&job->common, NULL, job->dest_dir);
 
     if (!nautilus_file_undo_manager_is_operating ())
     {
@@ -7437,7 +7615,8 @@ extract_job_on_request_passphrase (AutoarExtractor *extractor,
     source_file = autoar_extractor_get_source_file (extractor);
     basename = get_basename (source_file);
 
-    passphrase = extract_ask_passphrase (parent_window, basename);
+    passphrase = extract_ask_passphrase (parent_window, basename,
+                                         extract_job->common.cancellable);
     if (passphrase == NULL)
     {
         abort_job ((CommonJob *) extract_job);
@@ -7692,6 +7871,7 @@ nautilus_file_operations_extract_files (GList                          *files,
     extract_job->destination_directory = g_object_ref (destination_directory);
     extract_job->done_callback = done_callback;
     extract_job->done_callback_data = done_callback_data;
+    set_job_locations (&extract_job->common, files, destination_directory);
 
     inhibit_power_manager ((CommonJob *) extract_job, _("Extracting Files"));
 
@@ -8094,6 +8274,9 @@ nautilus_file_operations_compress (GList                          *files,
     compress_job->passphrase = g_strdup (passphrase);
     compress_job->done_callback = done_callback;
     compress_job->done_callback_data = done_callback_data;
+
+    g_autoptr (GFile) output_directory = g_file_get_parent (output);
+    set_job_locations (&compress_job->common, files, output_directory);
 
     inhibit_power_manager ((CommonJob *) compress_job, _("Compressing Files"));
 

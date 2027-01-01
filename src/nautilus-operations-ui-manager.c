@@ -91,6 +91,30 @@ invoke_main_context_sync (GMainContext *main_context,
     g_cond_clear (&data->cond);
 }
 
+static void
+close_dialog (gpointer dialog)
+{
+    if (ADW_IS_DIALOG (dialog))
+    {
+        adw_dialog_close (dialog);
+    }
+    else
+    {
+        gtk_window_close (dialog);
+    }
+
+    g_object_unref (dialog);
+}
+
+static void
+on_cancelled (GCancellable *cancellable,
+              GtkWidget    *dialog)
+{
+    /* The cancellable can't be disconnected from its own callback, which is
+     * what closing the dialog does. */
+    g_idle_add_once (close_dialog, g_object_ref (dialog));
+}
+
 typedef struct
 {
     ContextInvokeData parent_type;
@@ -117,6 +141,9 @@ typedef struct
     NautilusFileListHandle *handle;
     gulong source_handler_id;
     gulong destination_handler_id;
+
+    GCancellable *cancellable;
+    gulong cancelled_id;
 } FileConflictDialogData;
 
 void
@@ -406,6 +433,8 @@ on_conflict_dialog_closing (GtkWindow *dialog,
     FileConflictDialogData *data = user_data;
     ConflictResponse response;
 
+    g_cancellable_disconnect (data->cancellable, data->cancelled_id);
+
     if (data->handle != NULL)
     {
         nautilus_file_list_cancel_call_when_ready (data->handle);
@@ -477,6 +506,8 @@ run_file_conflict_dialog (gpointer user_data)
 
     g_signal_connect (data->dialog, "close-request", G_CALLBACK (on_conflict_dialog_closing), data);
     gtk_window_present (GTK_WINDOW (data->dialog));
+    data->cancelled_id = g_cancellable_connect (data->cancellable, G_CALLBACK (on_cancelled),
+                                                data->dialog, NULL);
 
     g_list_free (files);
 
@@ -484,12 +515,13 @@ run_file_conflict_dialog (gpointer user_data)
 }
 
 FileConflictResponse *
-copy_move_conflict_ask_user_action (GtkWindow *parent_window,
-                                    gboolean   should_start_inactive,
-                                    GFile     *source_name,
-                                    GFile     *destination_name,
-                                    GFile     *destination_directory_name,
-                                    gchar     *suggestion)
+copy_move_conflict_ask_user_action (GtkWindow    *parent_window,
+                                    gboolean      should_start_inactive,
+                                    GFile        *source_name,
+                                    GFile        *destination_name,
+                                    GFile        *destination_directory_name,
+                                    gchar        *suggestion,
+                                    GCancellable *cancellable)
 {
     FileConflictDialogData *data;
     FileConflictResponse *response;
@@ -501,6 +533,7 @@ copy_move_conflict_ask_user_action (GtkWindow *parent_window,
     data->destination_name = destination_name;
     data->destination_directory_name = destination_directory_name;
     data->suggestion = suggestion;
+    data->cancellable = cancellable;
 
     data->response = g_slice_new0 (FileConflictResponse);
     data->response->new_name = NULL;
@@ -524,6 +557,8 @@ typedef struct
     const gchar *basename;
     GtkPasswordEntry *passphrase_entry;
     gchar *passphrase;
+    GCancellable *cancellable;
+    gulong cancelled_id;
 } PassphraseRequestData;
 
 static void
@@ -532,6 +567,9 @@ on_request_passphrase_cb (AdwAlertDialog *dialog,
                           gpointer        user_data)
 {
     PassphraseRequestData *data = user_data;
+
+    g_signal_handlers_disconnect_by_data (dialog, data);
+    g_cancellable_disconnect (data->cancellable, data->cancelled_id);
 
     if (g_str_equal (response, "extract"))
     {
@@ -559,13 +597,16 @@ run_passphrase_dialog (gpointer user_data)
     g_signal_connect (dialog, "response", G_CALLBACK (on_request_passphrase_cb), data);
     adw_dialog_present (ADW_DIALOG (dialog), GTK_WIDGET (data->parent_window));
     gtk_widget_grab_focus (GTK_WIDGET (data->passphrase_entry));
+    data->cancelled_id = g_cancellable_connect (data->cancellable, G_CALLBACK (on_cancelled),
+                                                dialog, NULL);
 
     return G_SOURCE_REMOVE;
 }
 
 gchar *
-extract_ask_passphrase (GtkWindow   *parent_window,
-                        const gchar *archive_basename)
+extract_ask_passphrase (GtkWindow    *parent_window,
+                        const gchar  *archive_basename,
+                        GCancellable *cancellable)
 {
     PassphraseRequestData *data;
     gchar *passphrase;
@@ -573,6 +614,7 @@ extract_ask_passphrase (GtkWindow   *parent_window,
     data = g_new0 (PassphraseRequestData, 1);
     data->parent_window = parent_window;
     data->basename = archive_basename;
+    data->cancellable = cancellable;
     invoke_main_context_sync (NULL, run_passphrase_dialog, data);
 
     passphrase = g_steal_pointer (&data->passphrase);

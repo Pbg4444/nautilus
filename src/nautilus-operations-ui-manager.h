@@ -19,12 +19,14 @@ typedef struct {
 
 void file_conflict_response_free (FileConflictResponse *data);
 
-FileConflictResponse * copy_move_conflict_ask_user_action (GtkWindow *parent_window,
-                                                           gboolean   should_start_inactive,
-                                                           GFile     *src,
-                                                           GFile     *dest,
-                                                           GFile     *dest_dir,
-                                                           gchar     *suggestion);
+FileConflictResponse * copy_move_conflict_ask_user_action (GtkWindow    *parent_window,
+                                                           gboolean      should_start_inactive,
+                                                           GFile        *src,
+                                                           GFile        *dest,
+                                                           GFile        *dest_dir,
+                                                           gchar        *suggestion,
+                                                           GCancellable *cancellable);
 
-gchar *extract_ask_passphrase (GtkWindow   *parent_window,
-                               const gchar *archive_basename);
+gchar *extract_ask_passphrase (GtkWindow    *parent_window,
+                               const gchar  *archive_basename,
+                               GCancellable *cancellable);

@@ -9,19 +9,28 @@
 #include "nautilus-unmount-operation.h"
 
 #include "nautilus-application.h"
+#include "nautilus-file-operations.h"
 
 #include <adwaita.h>
 #include <gio/gdesktopappinfo.h>
 
 /* A mount operation for unmounting, ejecting and stopping. If the volume is
- * busy, it shows which apps are using it and offers to unmount it anyway.
+ * busy, it shows which apps are using it and offers to unmount it anyway. That
+ * also cancels our own file operations which are using it.
  *
  * GtkMountOperation leaves that dialog to GNOME Shell. Without it, GTK falls
  * back to a basic one, which can't tell the names of the apps on Wayland. */
 
 #define DIALOG_KEY "nautilus-busy-dialog"
 #define OPERATION_KEY "nautilus-mount-operation"
+#define MOUNTS_KEY "nautilus-mount-roots"
+#define REPLY_KEY "nautilus-pending-reply"
 #define RESPONSE_CLOSE "close"
+/* The first choice, e.g. "Unmount Anyway" or "Eject Anyway". */
+#define CHOICE_FORCE 0
+/* How long to let the cancelled file operations close their files. */
+#define CANCEL_TIMEOUT_MS 3000
+#define CANCEL_INTERVAL_MS 50
 #define ICON_SIZE 32
 
 /* Programs which run other programs, so they don't identify an app. */
@@ -259,6 +268,44 @@ steal_operation (AdwDialog *dialog)
     return operation;
 }
 
+static gboolean
+cancel_file_operations (GMountOperation *operation)
+{
+    GList *roots = g_object_get_data (G_OBJECT (operation), MOUNTS_KEY);
+
+    return nautilus_file_operations_cancel_for_mounts (roots);
+}
+
+typedef struct
+{
+    GMountOperation *operation;
+    gint64 end_time;
+} PendingReply;
+
+static void
+pending_reply_free (PendingReply *pending)
+{
+    g_object_unref (pending->operation);
+    g_free (pending);
+}
+
+static gboolean
+reply_when_cancelled (gpointer user_data)
+{
+    PendingReply *pending = user_data;
+
+    if (cancel_file_operations (pending->operation) &&
+        g_get_monotonic_time () < pending->end_time)
+    {
+        return G_SOURCE_CONTINUE;
+    }
+
+    g_object_set_data (G_OBJECT (pending->operation), REPLY_KEY, NULL);
+    g_mount_operation_reply (pending->operation, G_MOUNT_OPERATION_HANDLED);
+
+    return G_SOURCE_REMOVE;
+}
+
 static void
 on_response (AdwDialog  *dialog,
              const char *response)
@@ -276,8 +323,27 @@ on_response (AdwDialog  *dialog,
     }
     else
     {
-        g_mount_operation_set_choice (operation, atoi (response));
-        g_mount_operation_reply (operation, G_MOUNT_OPERATION_HANDLED);
+        int choice = atoi (response);
+
+        g_mount_operation_set_choice (operation, choice);
+
+        if (choice == CHOICE_FORCE && cancel_file_operations (operation))
+        {
+            PendingReply *pending = g_new0 (PendingReply, 1);
+
+            pending->operation = g_object_ref (operation);
+            pending->end_time = g_get_monotonic_time () + CANCEL_TIMEOUT_MS * 1000;
+
+            guint id = g_timeout_add_full (G_PRIORITY_DEFAULT, CANCEL_INTERVAL_MS,
+                                           reply_when_cancelled, pending,
+                                           (GDestroyNotify) pending_reply_free);
+
+            g_object_set_data (G_OBJECT (operation), REPLY_KEY, GUINT_TO_POINTER (id));
+        }
+        else
+        {
+            g_mount_operation_reply (operation, G_MOUNT_OPERATION_HANDLED);
+        }
     }
 }
 
@@ -332,6 +398,12 @@ on_show_processes (GMountOperation  *operation,
     /* Don't let GTK show its own dialog. */
     g_signal_stop_emission_by_name (operation, "show-processes");
 
+    if (g_object_get_data (G_OBJECT (operation), REPLY_KEY) != NULL)
+    {
+        /* The choice is already made. */
+        return;
+    }
+
     if (is_new)
     {
         dialog = create_dialog (operation, message, choices);
@@ -359,6 +431,12 @@ static void
 on_aborted (GMountOperation *operation)
 {
     AdwDialog *dialog = g_object_get_data (G_OBJECT (operation), DIALOG_KEY);
+    guint reply_id = GPOINTER_TO_UINT (g_object_steal_data (G_OBJECT (operation), REPLY_KEY));
+
+    if (reply_id != 0)
+    {
+        g_source_remove (reply_id);
+    }
 
     if (dialog != NULL)
     {
@@ -377,4 +455,39 @@ nautilus_unmount_operation_new (GtkWindow *parent)
     g_signal_connect (operation, "aborted", G_CALLBACK (on_aborted), NULL);
 
     return operation;
+}
+
+static void
+free_roots (gpointer roots)
+{
+    g_list_free_full (roots, g_object_unref);
+}
+
+/** Add a mount which is going to be unmounted by the operation. */
+void
+nautilus_unmount_operation_add_mount (GMountOperation *operation,
+                                      GMount          *mount)
+{
+    GList *roots = g_object_steal_data (G_OBJECT (operation), MOUNTS_KEY);
+
+    roots = g_list_prepend (roots, g_mount_get_root (mount));
+    g_object_set_data_full (G_OBJECT (operation), MOUNTS_KEY, roots, free_roots);
+}
+
+/** Add a drive whose mounts are all going to be unmounted by the operation. */
+void
+nautilus_unmount_operation_add_drive (GMountOperation *operation,
+                                      GDrive          *drive)
+{
+    g_autolist (GVolume) volumes = g_drive_get_volumes (drive);
+
+    for (GList *l = volumes; l != NULL; l = l->next)
+    {
+        g_autoptr (GMount) mount = g_volume_get_mount (l->data);
+
+        if (mount != NULL)
+        {
+            nautilus_unmount_operation_add_mount (operation, mount);
+        }
+    }
 }

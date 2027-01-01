@@ -93,6 +93,8 @@ void nautilus_file_operations_unmount_mount_full (GtkWindow                 *par
 						  NautilusUnmountCallback    callback,
 						  gpointer                   callback_data);
 
+gboolean nautilus_file_operations_cancel_for_mounts (GList *roots);
+
 void nautilus_file_operations_copy_async (GList                          *files,
                                           GFile                          *target_dir,
                                           GtkWindow                      *parent_window,

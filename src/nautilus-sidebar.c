@@ -2298,6 +2298,11 @@ remove_device (NautilusSidebar       *sidebar,
     }
     else if (action == NAUTILUS_DEVICE_ACTION_EJECT)
     {
+        if (device->drive != NULL)
+        {
+            nautilus_unmount_operation_add_drive (mount_op, device->drive);
+        }
+
         if (device->volume != NULL)
         {
             g_volume_eject_with_operation (device->volume, 0, mount_op, NULL, volume_eject_cb,
@@ -2436,6 +2441,7 @@ stop_shortcut_cb (GSimpleAction *action,
         GMountOperation *mount_op;
 
         mount_op = get_unmount_operation (sidebar);
+        nautilus_unmount_operation_add_drive (mount_op, drive);
         g_drive_stop (drive, G_MOUNT_UNMOUNT_NONE, mount_op, NULL, drive_stop_cb,
                       g_object_ref (sidebar));
 
