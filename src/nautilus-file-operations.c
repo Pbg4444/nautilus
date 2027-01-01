@@ -46,6 +46,7 @@
 #include "nautilus-scheme.h"
 #include "nautilus-tag-manager.h"
 #include "nautilus-ui-utilities.h"
+#include "nautilus-unmount-operation.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -1966,7 +1967,7 @@ do_unmount (UnmountData *data)
     }
     else
     {
-        mount_op = gtk_mount_operation_new (data->parent_window);
+        mount_op = nautilus_unmount_operation_new (data->parent_window);
     }
 
     g_signal_connect (mount_op, "show-unmount-progress",

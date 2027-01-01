@@ -19,6 +19,7 @@ tests = {
   'test-properties': {},
   'test-terminal': {},
   'test-thumbnails': {},
+  'test-unmount-operation': {},
   'test-window-slot': {
     'is_parallel': false,
   },

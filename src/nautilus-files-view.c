@@ -63,6 +63,7 @@
 #include "nautilus-terminal.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
+#include "nautilus-unmount-operation.h"
 #include "nautilus-view-info.h"
 #include "nautilus-view-item.h"
 #include "nautilus-view-model.h"
@@ -6387,7 +6388,7 @@ action_unmount_volume (GSimpleAction *action,
             NautilusViewItem *item = nautilus_view_model_get_item_for_file (view->model, file);
 
             nautilus_view_item_set_loading (item, TRUE);
-            mount_op = gtk_mount_operation_new (nautilus_files_view_get_containing_window (view));
+            mount_op = nautilus_unmount_operation_new (nautilus_files_view_get_containing_window (view));
             nautilus_file_unmount (file, mount_op, NULL,
                                    file_unmount_callback, g_object_ref (view));
             g_object_unref (mount_op);
@@ -6415,7 +6416,7 @@ action_eject_volume (GSimpleAction *action,
         if (nautilus_file_can_eject (file))
         {
             GMountOperation *mount_op;
-            mount_op = gtk_mount_operation_new (nautilus_files_view_get_containing_window (view));
+            mount_op = nautilus_unmount_operation_new (nautilus_files_view_get_containing_window (view));
             nautilus_file_eject (file, mount_op, NULL,
                                  file_eject_callback, g_object_ref (view));
             g_object_unref (mount_op);
@@ -6496,7 +6497,7 @@ action_stop_volume (GSimpleAction *action,
         if (nautilus_device_get_menu_actions (&caps) & NAUTILUS_DEVICE_ACTION_STOP)
         {
             GMountOperation *mount_op;
-            mount_op = gtk_mount_operation_new (nautilus_files_view_get_containing_window (view));
+            mount_op = nautilus_unmount_operation_new (nautilus_files_view_get_containing_window (view));
             nautilus_file_stop (file, mount_op, NULL,
                                 file_stop_callback, g_object_ref (view));
             g_object_unref (mount_op);

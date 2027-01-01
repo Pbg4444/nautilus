@@ -41,6 +41,7 @@
 #include "nautilus-tag-manager.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
+#include "nautilus-unmount-operation.h"
 #include "nautilus-window-slot.h"
 
 #ifdef GDK_WINDOWING_X11
@@ -2183,7 +2184,7 @@ get_unmount_operation (NautilusSidebar *sidebar)
 {
     GMountOperation *mount_op;
 
-    mount_op = gtk_mount_operation_new (GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (sidebar))));
+    mount_op = nautilus_unmount_operation_new (GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (sidebar))));
 
     emit_unmount_operation (sidebar, mount_op);
 
