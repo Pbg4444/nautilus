@@ -584,6 +584,20 @@ real_set_zoom_level (NautilusListBase *list_base,
 }
 
 static void
+update_sort_arrows (NautilusListView *self)
+{
+    if (g_settings_get_boolean (nautilus_list_view_preferences,
+                                NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS))
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (self), "flipped-sort-arrows");
+    }
+    else
+    {
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "flipped-sort-arrows");
+    }
+}
+
+static void
 update_sort_directories_first (NautilusListView *self)
 {
     NautilusFile *directory_as_file = nautilus_list_base_get_directory_as_file (NAUTILUS_LIST_BASE (self));
@@ -1161,6 +1175,12 @@ nautilus_list_view_init (NautilusListView *self)
                              G_CALLBACK (nautilus_list_view_reload),
                              self,
                              G_CONNECT_SWAPPED);
+    g_signal_connect_object (nautilus_list_view_preferences,
+                             "changed::" NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS,
+                             G_CALLBACK (update_sort_arrows),
+                             self,
+                             G_CONNECT_SWAPPED);
+    update_sort_arrows (self);
     g_signal_connect_object (nautilus_tag_manager_get (), "notify::enabled",
                              G_CALLBACK (update_columns_settings_from_metadata_and_preferences),
                              self,

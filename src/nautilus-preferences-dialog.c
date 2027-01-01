@@ -29,6 +29,8 @@
         "show_email_row"
 #define NAUTILUS_PREFERENCES_DIALOG_LIST_VIEW_USE_TREE_WIDGET                  \
         "use_tree_view_row"
+#define NAUTILUS_PREFERENCES_DIALOG_LIST_VIEW_FLIP_SORT_ARROWS_WIDGET          \
+        "flip_sort_arrows_row"
 #define NAUTILUS_PREFERENCES_DIALOG_STARRED_ENABLED_WIDGET                     \
         "starred_enabled_row"
 #define NAUTILUS_PREFERENCES_DIALOG_SEARCH_EVERYWHERE_WIDGET                   \
@@ -200,6 +202,9 @@ nautilus_preferences_dialog_setup (GtkBuilder *builder)
     bind_builder_bool (builder, nautilus_list_view_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_LIST_VIEW_USE_TREE_WIDGET,
                        NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE);
+    bind_builder_bool (builder, nautilus_list_view_preferences,
+                       NAUTILUS_PREFERENCES_DIALOG_LIST_VIEW_FLIP_SORT_ARROWS_WIDGET,
+                       NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS);
     bind_builder_bool (builder, nautilus_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_STARRED_ENABLED_WIDGET,
                        NAUTILUS_PREFERENCES_STARRED_ENABLED);

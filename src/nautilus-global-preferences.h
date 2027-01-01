@@ -68,6 +68,7 @@ typedef enum
 #define NAUTILUS_PREFERENCES_LIST_VIEW_DEFAULT_VISIBLE_COLUMNS		"default-visible-columns"
 #define NAUTILUS_PREFERENCES_LIST_VIEW_DEFAULT_COLUMN_ORDER		"default-column-order"
 #define NAUTILUS_PREFERENCES_LIST_VIEW_USE_TREE                         "use-tree-view"
+#define NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS                 "flip-sort-arrows"
 
 enum
 {

@@ -1302,6 +1302,34 @@ test_show_email (void)
     test_clear_tmp_dir ();
 }
 
+static void
+test_flip_sort_arrows (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                      NAUTILUS_VIEW_LIST_ID,
+                                                                      &slot);
+    GtkWidget *list_view = gtk_widget_get_first_child (GTK_WIDGET (files_view));
+
+    while (list_view != NULL && !gtk_widget_has_css_class (list_view, "nautilus-list-view"))
+    {
+        GtkWidget *child = gtk_widget_get_first_child (list_view);
+
+        list_view = child != NULL ? child : gtk_widget_get_next_sibling (list_view);
+    }
+
+    g_assert_nonnull (list_view);
+    g_assert_true (gtk_widget_has_css_class (list_view, "flipped-sort-arrows"));
+
+    g_settings_set_boolean (nautilus_list_view_preferences,
+                            NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS, FALSE);
+    g_assert_false (gtk_widget_has_css_class (list_view, "flipped-sort-arrows"));
+
+    g_settings_reset (nautilus_list_view_preferences,
+                      NAUTILUS_PREFERENCES_LIST_VIEW_FLIP_SORT_ARROWS);
+    g_assert_true (gtk_widget_has_css_class (list_view, "flipped-sort-arrows"));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -1354,6 +1382,8 @@ main (int   argc,
                      test_show_email);
     g_test_add_func ("/view/actions/zoom",
                      test_zoom_actions);
+    g_test_add_func ("/view/flip_sort_arrows",
+                     test_flip_sort_arrows);
 
     return g_test_run ();
 }

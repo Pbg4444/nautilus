@@ -252,6 +252,11 @@
       <summary>Use tree view</summary>
       <description>Whether a tree should be used for list view navigation instead of a flat list.</description>
     </key>
+    <key type="b" name="flip-sort-arrows">
+      <default>true</default>
+      <summary>Whether to flip the sort arrows in list view</summary>
+      <description>If set to true, the arrow in the column header points down when sorting in ascending order, e.g. from A to Z, and up when sorting in descending order. If set to false, it is the other way around.</description>
+    </key>
   </schema>
 
   <schema path="/org/gnome/nautilus/window-state/" id="org.gnome.nautilus.window-state" gettext-domain="nautilus">

@@ -226,6 +226,14 @@
   }
 }
 
+/* Point the sort arrow in the direction in which the values increase. */
+.nautilus-list-view.flipped-sort-arrows columnview > header sort-indicator.ascending {
+  -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+}
+.nautilus-list-view.flipped-sort-arrows columnview > header sort-indicator.descending {
+  -gtk-icon-source: -gtk-icontheme("pan-up-symbolic");
+}
+
 /* GTK unconditionally sets padding on GtkColumnViewCell, even with .data-table.
  * We don't want this to hpappen because we have event controllers on the child,
  * which should thus cover the whole area of the row. */
