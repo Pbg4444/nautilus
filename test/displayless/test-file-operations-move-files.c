@@ -5,6 +5,12 @@
 #include <src/nautilus-file-utilities.h>
 #include <src/nautilus-tag-manager.h>
 
+#include <glib/gstdio.h>
+#include <sys/stat.h>
+
+/* Usually a filesystem on its own */
+#define OTHER_FILESYSTEM "/dev/shm"
+
 static void
 test_move_one_file (void)
 {
@@ -653,6 +659,71 @@ test_move_dir_into_self_subdir (void)
 }
 
 static void
+assert_moved_folder (const char *parent,
+                     gboolean    exists)
+{
+    g_autofree char *folder = g_build_filename (parent, "folder", NULL);
+    g_autofree char *file = g_build_filename (folder, "inner", "file", NULL);
+    g_autofree char *link = g_build_filename (folder, "link", NULL);
+    g_autofree char *target = g_file_read_link (link, NULL);
+    g_autofree char *contents = NULL;
+    GStatBuf file_stat;
+
+    g_assert_cmpint (g_file_test (folder, G_FILE_TEST_EXISTS), ==, exists);
+
+    if (exists)
+    {
+        g_assert_true (g_file_get_contents (file, &contents, NULL, NULL));
+        g_assert_cmpstr (contents, ==, "contents");
+        g_assert_no_errno (g_stat (file, &file_stat));
+        g_assert_cmpint (file_stat.st_mode & 0777, ==, 0640);
+        g_assert_cmpstr (target, ==, test_get_tmp_dir ());
+    }
+}
+
+static void
+test_move_to_other_filesystem (void)
+{
+    g_autofree char *other_dir = g_strdup (OTHER_FILESYSTEM "/nautilus-XXXXXX");
+    GStatBuf tmp_stat, other_stat;
+
+    if (g_mkdtemp (other_dir) == NULL ||
+        g_stat (test_get_tmp_dir (), &tmp_stat) != 0 ||
+        g_stat (other_dir, &other_stat) != 0 ||
+        tmp_stat.st_dev == other_stat.st_dev)
+    {
+        g_rmdir (other_dir);
+        g_test_skip ("There is no other filesystem");
+        return;
+    }
+
+    g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "folder", NULL);
+    g_autoptr (GFile) other = g_file_new_for_path (other_dir);
+    g_autofree char *inner = g_build_filename (test_get_tmp_dir (), "folder", "inner", NULL);
+    g_autofree char *file = g_build_filename (inner, "file", NULL);
+    g_autofree char *link = g_build_filename (test_get_tmp_dir (), "folder", "link", NULL);
+
+    g_assert_no_errno (g_mkdir_with_parents (inner, 0700));
+    g_assert_true (g_file_set_contents (file, "contents", -1, NULL));
+    g_assert_no_errno (g_chmod (file, 0640));
+    /* Its target must not be touched. */
+    g_assert_no_errno (symlink (test_get_tmp_dir (), link));
+
+    nautilus_file_operations_move_sync (&(GList){ .data = folder }, other);
+
+    assert_moved_folder (test_get_tmp_dir (), FALSE);
+    assert_moved_folder (other_dir, TRUE);
+
+    test_operation_undo ();
+
+    assert_moved_folder (test_get_tmp_dir (), TRUE);
+    assert_moved_folder (other_dir, FALSE);
+
+    g_assert_no_errno (g_rmdir (other_dir));
+    test_clear_tmp_dir ();
+}
+
+static void
 setup_test_suite (void)
 {
     g_test_add_func ("/test-move-one-file/1.0",
@@ -681,6 +752,9 @@ setup_test_suite (void)
                      test_move_third_hierarchy);
     g_test_add_func ("/test-move-hierarchy/1.4",
                      test_move_fourth_hierarchy);
+
+    g_test_add_func ("/test-move-hierarchy/other-filesystem",
+                     test_move_to_other_filesystem);
 
     g_test_add_func ("/test-move-hierarchy/error/into-itself",
                      test_move_dir_into_itself);

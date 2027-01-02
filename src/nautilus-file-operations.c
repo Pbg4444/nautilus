@@ -31,6 +31,7 @@
 #include <gtk/gtk.h>
 #include <gio/gio.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <glib-unix.h>
 
 #include "nautilus-dialog-utilities.h"
@@ -1392,8 +1393,75 @@ typedef void (*DeleteCallback) (GFile   *file,
                                 GError  *error,
                                 gpointer callback_data);
 
+/** Delete a file or empty folder inside of a folder which is deleted afterwards.
+ *
+ * For every deleted local file, GIO makes a blocking D-Bus call to the metadata
+ * service of gvfs, which takes much longer than deleting the file. Removing the
+ * metadata of a folder includes its contents, so the outermost folder is enough. */
+static gboolean
+delete_inner_file (GFile         *file,
+                   GCancellable  *cancellable,
+                   GError       **error)
+{
+    if (g_file_is_native (file) &&
+        !g_cancellable_is_cancelled (cancellable) &&
+        g_remove (g_file_peek_path (file)) == 0)
+    {
+        return TRUE;
+    }
+
+    /* Try again for getting the error. */
+    return g_file_delete (file, cancellable, error);
+}
+
+/** Like g_file_move(), but the same as delete_inner_file() for the source. */
+static gboolean
+move_inner_file (GFile                  *source,
+                 GFile                  *destination,
+                 GFileCopyFlags          flags,
+                 GCancellable           *cancellable,
+                 GFileProgressCallback   progress_callback,
+                 gpointer                progress_callback_data,
+                 GError                **error)
+{
+    g_autoptr (GError) move_error = NULL;
+
+    if (!g_file_is_native (source) || !g_file_is_native (destination))
+    {
+        return g_file_move (source, destination,
+                            flags,
+                            cancellable,
+                            progress_callback, progress_callback_data,
+                            error);
+    }
+
+    if (g_file_move (source, destination,
+                     flags | G_FILE_COPY_NO_FALLBACK_FOR_MOVE,
+                     cancellable,
+                     progress_callback, progress_callback_data,
+                     &move_error))
+    {
+        return TRUE;
+    }
+    else if (!IS_IO_ERROR (move_error, NOT_SUPPORTED))
+    {
+        g_propagate_error (error, g_steal_pointer (&move_error));
+        return FALSE;
+    }
+
+    /* It's on another filesystem. */
+    return g_file_copy (source, destination,
+                        flags | G_FILE_COPY_ALL_METADATA,
+                        cancellable,
+                        progress_callback, progress_callback_data,
+                        error) &&
+           delete_inner_file (source, cancellable, error);
+}
+
+/** @is_inner: whether the folder containing the file is deleted afterwards */
 static gboolean
 delete_file_recursively (GFile          *file,
+                         gboolean        is_inner,
                          GCancellable   *cancellable,
                          DeleteCallback  callback,
                          gpointer        callback_data)
@@ -1405,7 +1473,8 @@ delete_file_recursively (GFile          *file,
     {
         g_autoptr (GFileEnumerator) enumerator = NULL;
 
-        success = g_file_delete (file, cancellable, &error);
+        success = is_inner ? delete_inner_file (file, cancellable, &error)
+                           : g_file_delete (file, cancellable, &error);
         if (success ||
             !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY))
         {
@@ -1435,7 +1504,7 @@ delete_file_recursively (GFile          *file,
 
                 child = g_file_enumerator_get_child (enumerator, info);
 
-                success = success && delete_file_recursively (child,
+                success = success && delete_file_recursively (child, TRUE,
                                                               cancellable,
                                                               callback,
                                                               callback_data);
@@ -1596,7 +1665,7 @@ delete_files (CommonJob *job,
             continue;
         }
 
-        success = delete_file_recursively (file, job->cancellable,
+        success = delete_file_recursively (file, FALSE, job->cancellable,
                                            file_deleted_callback,
                                            &data);
 
@@ -4075,6 +4144,9 @@ copy_move_directory (CopyMoveJob   *copy_job,
     CommonJob *job;
     GFileCopyFlags flags;
 
+    /* Only the files selected by the user can make their debut. */
+    gboolean is_inner = debuting_files == NULL;
+
     job = (CommonJob *) copy_job;
     *skipped_file = FALSE;
 
@@ -4323,8 +4395,10 @@ copy_move_directory (CopyMoveJob   *copy_job,
         !local_skipped_file)
     {
         g_autoptr (GError) error = NULL;
+        gboolean deleted = is_inner ? delete_inner_file (src, job->cancellable, &error)
+                                    : g_file_delete (src, job->cancellable, &error);
 
-        if (!g_file_delete (src, job->cancellable, &error))
+        if (!deleted)
         {
             if (job->skip_all_error)
             {
@@ -4669,7 +4743,16 @@ copy_move_file (CopyMoveJob   *copy_job,
         pdata.source_info = source_info;
         pdata.transfer_info = transfer_info;
 
-        if (copy_job->is_move)
+        if (copy_job->is_move && debuting_files == NULL)
+        {
+            res = move_inner_file (src, dest,
+                                   flags,
+                                   job->cancellable,
+                                   copy_file_progress_callback,
+                                   &pdata,
+                                   &error);
+        }
+        else if (copy_job->is_move)
         {
             res = g_file_move (src, dest,
                                flags,
@@ -7557,7 +7640,7 @@ extract_job_on_error (AutoarExtractor *extractor,
     if (extract_job->destination_decided)
     {
         destination = extract_job->output_files->data;
-        delete_file_recursively (destination, NULL, NULL, NULL);
+        delete_file_recursively (destination, FALSE, NULL, NULL, NULL);
         extract_job->output_files = g_list_delete_link (extract_job->output_files,
                                                         extract_job->output_files);
         g_object_unref (destination);

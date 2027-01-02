@@ -837,6 +837,38 @@ test_delete_full_directory_cancel (void)
 }
 
 static void
+test_delete_folder_with_links (void)
+{
+    g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "folder", NULL);
+    g_autofree char *inner = g_build_filename (test_get_tmp_dir (), "folder", "inner", NULL);
+    g_autofree char *other = g_build_filename (test_get_tmp_dir (), "other", NULL);
+    g_autofree char *other_file = g_build_filename (other, "file", NULL);
+    g_autofree char *folder_link = g_build_filename (inner, "folder-link", NULL);
+    g_autofree char *file_link = g_build_filename (inner, "file-link", NULL);
+    g_autofree char *broken_link = g_build_filename (inner, "broken-link", NULL);
+    g_auto (DeleteCallbackData) data = { 0 };
+
+    g_assert_no_errno (g_mkdir_with_parents (inner, 0700));
+    g_assert_no_errno (g_mkdir_with_parents (other, 0700));
+    g_assert_true (g_file_set_contents (other_file, "contents", -1, NULL));
+    g_assert_no_errno (symlink (other, folder_link));
+    g_assert_no_errno (symlink (other_file, file_link));
+    g_assert_no_errno (symlink ("nothing", broken_link));
+
+    delete_callback_data_init (&data);
+    nautilus_file_operations_delete_async (&(GList){ .data = folder },
+                                           NULL, NULL, delete_callback, &data);
+    g_main_loop_run (data.loop);
+
+    g_assert_false (data.user_cancel);
+    g_assert_false (g_file_query_exists (folder, NULL));
+    /* Only the links are deleted. */
+    g_assert_true (g_file_test (other_file, G_FILE_TEST_EXISTS));
+
+    test_clear_tmp_dir ();
+}
+
+static void
 setup_test_suite (void)
 {
     g_test_add_func ("/trash/one-file/1.0",
@@ -866,6 +898,8 @@ setup_test_suite (void)
                      test_delete_full_directory);
     g_test_add_func ("/delete/one-full-directory/1.1",
                      test_delete_first_hierarchy);
+    g_test_add_func ("/delete/one-full-directory/links",
+                     test_delete_folder_with_links);
     g_test_add_func ("/delete/more-full-directories/1.6",
                      test_delete_third_hierarchy);
 
