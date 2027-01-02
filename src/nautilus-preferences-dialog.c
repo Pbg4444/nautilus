@@ -35,6 +35,8 @@
         "starred_enabled_row"
 #define NAUTILUS_PREFERENCES_DIALOG_SEARCH_EVERYWHERE_WIDGET                   \
         "show_search_everywhere_button_row"
+#define NAUTILUS_PREFERENCES_DIALOG_EJECT_ON_BOOKMARKS_WIDGET                  \
+        "eject_button_on_bookmarks_row"
 #define NAUTILUS_PREFERENCES_DIALOG_EXTERNAL_LOCATIONS_WIDGET                  \
         "external_locations_in_new_window_row"
 
@@ -211,6 +213,9 @@ nautilus_preferences_dialog_setup (GtkBuilder *builder)
     bind_builder_bool (builder, nautilus_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_SEARCH_EVERYWHERE_WIDGET,
                        NAUTILUS_PREFERENCES_SHOW_SEARCH_EVERYWHERE_BUTTON);
+    bind_builder_bool (builder, nautilus_preferences,
+                       NAUTILUS_PREFERENCES_DIALOG_EJECT_ON_BOOKMARKS_WIDGET,
+                       NAUTILUS_PREFERENCES_EJECT_BUTTON_ON_BOOKMARKS);
     bind_builder_bool (builder, nautilus_preferences,
                        NAUTILUS_PREFERENCES_DIALOG_EXTERNAL_LOCATIONS_WIDGET,
                        NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW);

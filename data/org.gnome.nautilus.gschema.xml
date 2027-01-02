@@ -198,6 +198,11 @@
       <summary>Whether to show the Search Everywhere button</summary>
       <description>If set to true, Files will show a button above the sidebar to search all locations. The keyboard shortcut can be used even if the button is not shown.</description>
     </key>
+    <key type="b" name="eject-button-on-bookmarks">
+      <default>true</default>
+      <summary>Whether to show the eject button of a mounted location on its bookmark</summary>
+      <description>If set to true, a mounted location that is bookmarked will have the eject button on its bookmark in the sidebar. Otherwise, a separate sidebar entry with the eject button is added. Volumes always have their own entry.</description>
+    </key>
     <key type="b" name="external-locations-in-new-window">
       <default>false</default>
       <summary>Whether to open locations from other apps in new windows</summary>

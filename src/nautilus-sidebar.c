@@ -379,11 +379,6 @@ add_place (NautilusSidebar           *sidebar,
     removal = nautilus_device_get_removal_action (&caps);
     show_eject_button = removal != NAUTILUS_DEVICE_ACTION_NONE;
 
-    if (show_eject_button)
-    {
-        g_assert (place_type != NAUTILUS_SIDEBAR_ROW_BOOKMARK);
-    }
-
     if (device->mount != NULL && device->volume == NULL && device->drive == NULL)
     {
         eject_tooltip = _("Disconnect");
@@ -646,6 +641,38 @@ add_mounted_device (NautilusSidebar        *sidebar,
                name, icon, NULL, uri, &device, NULL, 0, tooltip);
 }
 
+/* Mounts that belong to a volume are left out, since volumes always have a row. */
+static GMount *
+find_mount_for_bookmark (GList            *mounts,
+                         NautilusBookmark *bookmark)
+{
+    GFile *location = nautilus_bookmark_get_location (bookmark);
+    g_autoptr (GFile) best_root = NULL;
+    GMount *best_mount = NULL;
+
+    for (GList *l = mounts; l != NULL; l = l->next)
+    {
+        GMount *mount = l->data;
+        g_autoptr (GVolume) volume = g_mount_get_volume (mount);
+
+        if (volume != NULL || g_mount_is_shadowed (mount))
+        {
+            continue;
+        }
+
+        g_autoptr (GFile) root = g_mount_get_root (mount);
+
+        if ((g_file_equal (root, location) || g_file_has_prefix (location, root)) &&
+            (best_root == NULL || g_file_has_prefix (root, best_root)))
+        {
+            best_mount = mount;
+            g_set_object (&best_root, root);
+        }
+    }
+
+    return best_mount;
+}
+
 static void
 add_local_volume (NautilusSidebar *sidebar,
                   GDrive          *drive,
@@ -695,6 +722,9 @@ update_places (NautilusSidebar *sidebar)
     GFile *root;
     char *tooltip;
     GList *network_mounts, *network_volumes;
+    g_autoptr (GPtrArray) bookmark_mounts = NULL;
+    gboolean eject_on_bookmarks = g_settings_get_boolean (nautilus_preferences,
+                                                          NAUTILUS_PREFERENCES_EJECT_BUTTON_ON_BOOKMARKS);
     GIcon *new_bookmark_icon;
     GtkWidget *child;
 #ifdef HAVE_CLOUDPROVIDERS
@@ -919,29 +949,37 @@ update_places (NautilusSidebar *sidebar)
     }
     g_list_free (volumes);
 
-    /* add mounts that has no volume (/etc/mtab mounts, ftp, sftp,...) */
     mounts = g_volume_monitor_get_mounts (sidebar->volume_monitor);
+    bookmarks = nautilus_bookmark_list_get_all (sidebar->bookmark_list);
 
+    /* The mount to show in the row of each bookmark, or NULL */
+    bookmark_mounts = g_ptr_array_new ();
+    for (l = bookmarks; l != NULL; l = l->next)
+    {
+        g_ptr_array_add (bookmark_mounts,
+                         eject_on_bookmarks ? find_mount_for_bookmark (mounts, l->data) : NULL);
+    }
+
+    /* add mounts that has no volume (/etc/mtab mounts, ftp, sftp,...) */
     for (l = mounts; l != NULL; l = l->next)
     {
         mount = l->data;
-        if (g_mount_is_shadowed (mount))
+        if (g_mount_is_shadowed (mount) ||
+            g_ptr_array_find (bookmark_mounts, mount, NULL))
         {
-            g_object_unref (mount);
             continue;
         }
         volume = g_mount_get_volume (mount);
         if (volume != NULL)
         {
             g_object_unref (volume);
-            g_object_unref (mount);
             continue;
         }
         root = g_mount_get_default_location (mount);
 
         if (!g_file_is_native (root))
         {
-            network_mounts = g_list_prepend (network_mounts, mount);
+            network_mounts = g_list_prepend (network_mounts, g_object_ref (mount));
             g_object_unref (root);
             continue;
         }
@@ -949,12 +987,9 @@ update_places (NautilusSidebar *sidebar)
         add_mounted_device (sidebar, NAUTILUS_SIDEBAR_ROW_EXTERNAL_MOUNT,
                             (NautilusDevice) { .mount = mount }, root);
         g_object_unref (root);
-        g_object_unref (mount);
     }
-    g_list_free (mounts);
 
     /* add bookmarks */
-    bookmarks = nautilus_bookmark_list_get_all (sidebar->bookmark_list);
     /* Needs to start from 1 so that bookmark drag placeholder can come first. */
     index = 1;
 
@@ -972,12 +1007,16 @@ update_places (NautilusSidebar *sidebar)
                          NAUTILUS_SIDEBAR_SECTION_BOOKMARKS,
                          nautilus_bookmark_get_name (l->data),
                          NULL,
-                         NULL, mount_uri, NULL, NULL, index, tooltip);
+                         NULL, mount_uri,
+                         &(NautilusDevice) { .mount = g_ptr_array_index (bookmark_mounts, index - 1) },
+                         NULL, index, tooltip);
         g_object_bind_property (l->data, "symbolic-icon", row, "start-icon", G_BINDING_SYNC_CREATE);
         index++;
 
         g_free (tooltip);
     }
+
+    g_list_free_full (mounts, g_object_unref);
 
     /* Add new bookmark row */
     new_bookmark_icon = g_themed_icon_new ("bookmark-new-symbolic");
@@ -3224,6 +3263,11 @@ nautilus_sidebar_init (NautilusSidebar *sidebar)
     NautilusApplication *app = NAUTILUS_APPLICATION (g_application_get_default ());
     sidebar->bookmark_list = nautilus_application_get_bookmarks (app);
     g_signal_connect_object (sidebar->bookmark_list, "changed",
+                             G_CALLBACK (update_places), sidebar,
+                             G_CONNECT_SWAPPED);
+
+    g_signal_connect_object (nautilus_preferences,
+                             "changed::" NAUTILUS_PREFERENCES_EJECT_BUTTON_ON_BOOKMARKS,
                              G_CALLBACK (update_places), sidebar,
                              G_CONNECT_SWAPPED);
 

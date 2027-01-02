@@ -117,6 +117,9 @@ typedef enum
 /* Terminal to open folders in */
 #define NAUTILUS_PREFERENCES_TERMINAL "terminal"
 
+/* Eject button in the sidebar */
+#define NAUTILUS_PREFERENCES_EJECT_BUTTON_ON_BOOKMARKS "eject-button-on-bookmarks"
+
 /* Locations opened from other apps */
 #define NAUTILUS_PREFERENCES_EXTERNAL_LOCATIONS_IN_NEW_WINDOW "external-locations-in-new-window"
 
